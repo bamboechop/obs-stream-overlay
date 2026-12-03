@@ -200,7 +200,7 @@ export const EMOTES: { lastModified: string; name: string; new: boolean; tier: '
     url: '/emotes/bamboe1Steer.gif',
   },
   {
-    lastModified: '2026-11-25',
+    lastModified: '2026-12-02',
     name: 'bamboe1ToastyDerWoche',
     new: true,
     tier: '1',
