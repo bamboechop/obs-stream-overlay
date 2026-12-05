@@ -18,7 +18,7 @@
   "dependencies": {
     "@atproto/api": "^0.32.5",
     "@hiseb/confetti": "^2.2.0",
-    "@lucide/vue": "^1.77.0",
+    "@lucide/vue": "^1.82.0",
     "@splidejs/vue-splide": "^0.6.12",
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.0.0",
