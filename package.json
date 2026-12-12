@@ -16,7 +16,7 @@
     "update:emote-flags": "node scripts/update-emote-flags.cjs"
   },
   "dependencies": {
-    "@atproto/api": "^0.32.9",
+    "@atproto/api": "^0.33.1",
     "@hiseb/confetti": "^2.2.0",
     "@lucide/vue": "^1.87.0",
     "@splidejs/vue-splide": "^0.6.12",
