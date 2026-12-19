@@ -2,6 +2,8 @@ import type { ChatCatalog, ChatUser, PreparedChat } from '@/services/chat-compos
 import { computed, ref, shallowRef, watch } from 'vue';
 import { loadChatCatalog, prepareChatMessage, resolveChatUser } from '@/services/chat-composition.service';
 
+const USERNAME_DEBOUNCE_MS = 800;
+
 export function useChatEditor() {
   const username = ref<string>(import.meta.env.VITE_TWITCH_BROADCASTER_NAME || '');
   const text = ref('haha wie lustig LUL');
@@ -10,6 +12,7 @@ export function useChatEditor() {
   const user = shallowRef<ChatUser>();
   const prepared = shallowRef<PreparedChat>();
   const preparing = ref(false);
+  const debouncing = ref(false);
   const lookupError = ref('');
   const previewError = ref('');
   const revision = ref(0);
@@ -19,11 +22,13 @@ export function useChatEditor() {
   watch([login, retry], ([name], _, onCleanup) => {
     user.value = undefined;
     lookupError.value = '';
+    debouncing.value = Boolean(name);
     if (!name) {
       return;
     }
     let current = true;
     const timeout = window.setTimeout(async () => {
+      debouncing.value = false;
       try {
         const result = await resolveChatUser(name);
         if (current) {
@@ -37,7 +42,7 @@ export function useChatEditor() {
           lookupError.value = 'Could not reach Twitch. Try again.';
         }
       }
-    }, 300);
+    }, USERNAME_DEBOUNCE_MS);
     onCleanup(() => {
       current = false;
       window.clearTimeout(timeout);
@@ -98,6 +103,9 @@ export function useChatEditor() {
   const status = computed(() => {
     if (!login.value) {
       return 'Enter a Twitch username';
+    }
+    if (debouncing.value) {
+      return 'Waiting for typing to stop…';
     }
     if (!user.value) {
       return lookupError.value || 'Looking up Twitch user…';

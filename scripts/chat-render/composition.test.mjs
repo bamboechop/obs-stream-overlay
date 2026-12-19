@@ -335,6 +335,33 @@ it('keeps the overlay geometry independent of preview size and wraps unbroken te
   assert.ok(await page.getByText('Save render config').isDisabled());
 });
 
+it('debounces Twitch username lookups across typing pauses and cancels on clear', async (t) => {
+  const { page, requests } = await setup(t, undefined, '/chat-editor');
+  page.setDefaultTimeout(5000);
+  const username = page.getByLabel('Twitch username');
+  await username.clear();
+  await page.clock.install({
+    time: new Date('2026-01-01T12:00:00Z'),
+  });
+  await page.clock.pauseAt(new Date('2026-01-01T12:00:01Z'));
+  const lookups = () => requests.map(request => request.url()).filter(url => url.startsWith(`${helix}/users?login=`));
+  const before = lookups();
+
+  await username.fill('cancel');
+  await page.clock.runFor(500);
+  await username.clear();
+  await page.clock.runFor(1000);
+  for (const char of '@ToAsTy') {
+    await username.press(char);
+    await page.clock.runFor(500);
+  }
+  assert.deepEqual(lookups(), before);
+  assert.ok(await page.getByText('Waiting for typing to stop…').isVisible());
+  await page.clock.resume();
+  await page.getByText('Ready to render').waitFor();
+  assert.deepEqual(lookups(), [...before, `${helix}/users?login=toasty`]);
+});
+
 it('discards late lookups, distinguishes unknown users and surfaces image failures', { timeout: 15000 }, async (t) => {
   const { page } = await setup(t, (assets) => {
     assets.set(`${helix}/users?login=unknown`, response());
