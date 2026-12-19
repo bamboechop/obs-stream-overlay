@@ -2,7 +2,10 @@ export const fps = 60;
 
 // Keep both clocks in integer units until the CSS animation needs milliseconds.
 // Each decoded frame owns [pts, pts + duration), including the final hold.
-export function loopAtFrame({ streams, frames }) {
+export function loopAtFrame({ streams, frames }, repetitions = Infinity) {
+  if (repetitions !== Infinity && (!Number.isSafeInteger(repetitions) || repetitions < 0)) {
+    throw new Error('Invalid animation repeat count');
+  }
   const [num, den] = streams[0].time_base.split('/').map(Number);
   let ticks = 0;
   const ends = frames.map(({ pts, duration }) => {
@@ -16,7 +19,11 @@ export function loopAtFrame({ streams, frames }) {
     throw new Error('Invalid animation length');
   }
   return (frame) => {
-    const position = (frame * den) % ends.at(-1);
+    const elapsed = frame * den;
+    if (elapsed >= (repetitions + 1) * ends.at(-1)) {
+      return ends.length - 1;
+    }
+    const position = elapsed % ends.at(-1);
     return ends.findIndex(end => position < end);
   };
 }

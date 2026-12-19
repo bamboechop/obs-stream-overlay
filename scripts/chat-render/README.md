@@ -1,7 +1,64 @@
-# Chat overlay editor and offline render proof
+# Chat overlay editor and transparent video export
 
 The [BMB-370](https://linear.app/bmbchp/issue/BMB-370) editor and the fixed
-offline example use the same [message presentation](../../src/components/chat-editor/PreparedMessage.vue).
+offline example use the same [message presentation](../../src/components/chat-editor/PreparedMessage.vue)
+and [renderer](movie.mjs).
+
+## BMB-374 · Exporting a video
+
+Install the prerequisites under **Reproduce**, run `npm run dev` and open
+`http://localhost:5173/chat-editor`. Rendering also works with a local
+`npm run preview` after building. A static deployment has no rendering
+endpoint. No OBS connection, additional service or Twitch credentials on
+the render server are required.
+
+1. Prepare one message as described below. Check any asset warnings.
+   The export uses the same fallbacks as the preview. If an included asset
+   subsequently fails to load or decode, the job stops with an error.
+2. Click **Render video**. The editor reports asset preparation, frame counts
+   and verification. A new render always starts at frame zero regardless
+   of the preview position. Changing the message or output settings cancels
+   a pending render. Only one render runs at a time.
+3. Use **Download MOV** within 30 minutes while Vite is running. Each render
+   gets a unique filename to avoid stale frames in Resolve. The local server
+   removes its temporary file on expiry or normal server shutdown.
+4. In Resolve, set **Timeline frame rate** and **Playback frame rate** to
+   60 fps. Put the MOV on V2 above the footage. Check **Straight** alpha
+   in Clip Attributes and use **Center crop with no resizing** for native
+   size. Position and scale with the Inspector.
+
+The maximum width includes the avatar. One CSS pixel in the unscaled preview
+maps to one video pixel. The 60 fps ProRes 4444 MOV contains only the settled
+card. Durations are 1–300 whole seconds. A full scroll takes 15 seconds
+including the initial hold. Shorter clips end at the requested time.
+
+The [local Vite middleware](plugin.mjs) accepts same-origin JSON from loopback
+clients. The [asset loader](assets.mjs) limits downloads to the configured
+Toasterei avatar and Twitch badge and emote CDN paths, without redirects.
+Each distinct image is fetched once before capture. The limits are 256 KiB
+of JSON, 16 MiB per file, 64 MiB total, 2,000 frames per image and 256 million
+decoded pixels across all tracks. If a render exceeds these limits, reduce
+the number or resolution of the assets. The browser test uses local image
+files and intercepted Twitch responses. Check the real broadcaster catalog
+and avatar service separately when changing environments.
+
+### Editor download and Resolve validation
+
+`npm run test:export` opens the editor with mocked Helix and avatar responses.
+It selects two badges, types `LUL`, `bamboe1Derp`, repeated Raid and Clap GIFs
+and enough text to scroll. It checks a failed image request and retry,
+downloads two independently rendered files and compares all decoded RGBA
+frames. The first download stays in `artifacts/chat-render/` for review.
+
+On Windows with Resolve Studio 20.0.1.6 the 480 × 68 download imported as
+Apple ProRes 4444, Straight alpha, 960 frames at 60 fps for 16 seconds.
+The test timeline played at 60 fps with the Trackmania still on V1 and two
+successive copies on V2, one at native size and one repositioned at 150%.
+For the first copy, 22 Resolve stills spanning animation boundaries and the
+scroll were compared with the decoded MOV blended over a background-only
+still. Mean absolute error across the overlay was 0.30 per 8-bit RGB channel.
+The highest frame mean was 0.32. The original 2× proof also matched its
+previous decoded RGBA hash across all 1,260 frames.
 
 ## BMB-373 · Editing and previewing a message
 
@@ -26,8 +83,7 @@ if prompted. The editor runs without OBS or FFmpeg.
 5. **Save render config** downloads `chat-<login>.json` with the prepared
    `message`, `emoteAssets`, `warnings`, `maxWidth`, `durationSeconds` and
    `fps` (60). This includes public asset URLs and no Twitch credentials.
-   BMB-374 covers rendering arbitrary configurations. The command below
-   still renders only the BMB-371 example.
+   This is optional. **Render video** uses the current editor configuration.
 
 ## BMB-372 · Preparing a message
 
@@ -78,31 +134,32 @@ Authenticated Twitch access and production CDN availability remain unverified.
 ## Reproduce
 
 Use the Node and npm versions in `package.json` and put recent `ffmpeg` and
-`ffprobe` binaries on PATH. The build needs APNG and GIF decoders, PNG,
-`prores_ks` with alpha and a probe that reports integer frame durations.
+`ffprobe` binaries on PATH. The renderer needs Chromium with WebCodecs
+ImageDecoder, PNG decoding and FFmpeg's `prores_ks` with alpha.
 From the repository root, run
 
 ```sh
 npm ci
 npx playwright-core install chromium --only-shell
 npm run test:chat
+npm run test:export
 npm run render:chat
 ```
 
 The install needs network access or a populated cache. Rendering runs locally.
-Close any open copy of the output before re-running. The command replaces
-`artifacts/chat-render/chat.mov` and removes its temporary PNG sequence.
+`npm run render:chat` renders the original BMB-371 proof to a new
+`artifacts/chat-render/chat-<timestamp>.mov` at 2× density.
 Allow several hundred MB of free space. Generated media is ignored by Git.
 
 ### If VLC shows a black screen
 
-Use `chat.mov` for Resolve. On this Windows machine, VLC 3.0.21 started its
+Use the ProRes MOV for Resolve. On this Windows machine, VLC 3.0.21 started its
 ProRes decoder but produced no frames from that MOV, even with hardware
 decoding disabled. FFmpeg decoded all 1260 frames without errors and Resolve
 composited them successfully. Changing the dimensions or moving the MOV
 metadata to the front did not fix VLC playback.
 
-For a VLC playback copy that retains alpha, run the following from the repo root.
+For a VLC playback copy that retains alpha, substitute your MOV filename below.
 
 ```sh
 ffmpeg -n -i artifacts/chat-render/chat.mov -vf "scale=in_color_matrix=bt709,format=rgba" -fps_mode passthrough -c:v png -movflags +faststart artifacts/chat-render/chat-rgba.mov
@@ -130,20 +187,19 @@ ProRes file was tested as an overlay in Resolve.
 - [MessageContent.vue](../../src/components/bottom-bar/message-parts/MessageContent.vue)
   measures overflow after mounting and when emotes load. Its 38 px viewport shows two lines.
   The distance includes 19 px beyond the overflow. The fixture loads Geist Mono
-  before mounting and reserves the 20 px square GIF so wrapping is stable.
-  The 68 px host matches the bottom bar. The union of the card and the 64 px
-  avatar is measured once, including its left overhang.
+  before mounting and waits for image decoding and layout. The union of the
+  card and the 64 px avatar is measured once, including its left overhang.
 
 ## Reconstructing a frame
 
-1. FFmpeg decodes a single pass of each image to full composited PNGs, preserving
-   disposal and blending. Native animated `img` playback would run independently
-   of the export clock. Each image instead displays a decoded still.
+1. [Chromium ImageDecoder](capture.mjs) decodes one pass of each animation
+   to composited PNG blobs, including disposal and blending. Repeated emotes
+   share their decoded frames. Static images retain their original bytes.
 2. [timing.mjs](timing.mjs) compares output frame index / 60 with each source's
    presentation timestamps and durations in integer time-base units. Each
-   interval includes its start and excludes its end. Each track wraps separately.
-   The last frame keeps its full duration. No delay is rounded to a fixed number
-   of output frames.
+   interval includes its start and excludes its end. Each track uses the
+   decoder's microsecond durations and repeat count. Finite animations hold
+   their final frame. No delay is rounded to a fixed number of output frames.
 3. Seek the paused CSS animation with the Web Animations API at `frame * 1000 / 60`
    milliseconds. The existing keyframes supply the holds, travel and reset.
    On this Chromium build the composited transform sometimes changed text
@@ -151,9 +207,10 @@ ProRes file was tested as an overlay in Resolve.
    movement to whole pixels. The fixture paints at an integral device pixel and
    uses a two-row SVG filter for the fractional displacement computed from the
    actual transform. This preserves the approximately 0.2 px steps here.
-4. Await image decode and capture the same transparent rectangle at 2× density.
-   Encode the numbered sequence at 60 fps with straight alpha, ProRes 4444
-   and BT.709 tags. Wall time only affects how long the job takes.
+4. Await image decode and capture the same transparent rectangle. Pipe PNGs
+   directly to FFmpeg, reusing identical images during holds. Verify the
+   ProRes profile, dimensions, rate, count and first-frame alpha before
+   publishing the download. Wall time only affects how long the job takes.
 
 ## Test evidence
 
@@ -210,14 +267,6 @@ Additional checks performed on this export, separate from the npm commands:
   Resolve editions, operating systems, color-management settings and browser
   builds remain untested. ProRes is lossy. Pin the browser and FFmpeg builds
   for repeatable comparisons. The fixture uses software rasterization.
-- Both fixtures loop forever and have delays longer than a 60 Hz interval.
-  At 60 fps a shorter source frame may fall entirely between samples. Time is
-  preserved even then. Handle finite loop counts, malformed or zero delays
-  and format-specific decoder defaults explicitly before accepting other assets.
-- Keep the Vue components and timestamp-based sampling for the next stage.
-  Make the preview and renderer share dimensions, await fonts and images before
-  measuring, and remeasure on edits. The proof still decodes two fixed local
-  image files. Its selectors, viewport and checks assume this exact message.
-  The final exporter will need to fetch and decode the snapshot's assets
-  before capture. Budget for decoded image memory and disk usage or stream
-  frames into FFmpeg for longer exports.
+- At 60 fps a shorter source frame may fall entirely between samples.
+  Timing follows Chromium's decoded intervals, including browser defaults
+  for very short GIF delays. Invalid or noncontiguous intervals stop export.

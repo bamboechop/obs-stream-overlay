@@ -1,17 +1,20 @@
 <template>
-  <PreparedMessage :message />
+  <PreparedMessage
+    :max-width
+    :message />
 </template>
 
 <script setup>
 import PreparedMessage from '@/components/chat-editor/PreparedMessage.vue';
 
 defineProps({
+  maxWidth: { type: Number, required: true },
   message: { type: Object, required: true },
 });
 </script>
 
 <style>
-/* Export the settled card. Reserve the square GIF before the mount-time measurement. */
+/* Export the settled card and seek the live scroll keyframes explicitly. */
 #fixture * {
   transition: none;
   animation-play-state: paused;
@@ -19,9 +22,5 @@ defineProps({
 #fixture .word-wrap-break-word {
   will-change: auto;
   filter: url(#subpixel);
-}
-#fixture span img {
-  width: 20px;
-  height: 20px;
 }
 </style>

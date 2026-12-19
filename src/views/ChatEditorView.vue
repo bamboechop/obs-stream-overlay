@@ -127,37 +127,18 @@
                 <input
                   v-model.number="duration"
                   class="field min-w-0"
+                  max="300"
                   min="1"
                   step="1"
                   type="number" />
                 <span
                   v-if="!validDuration"
-                  class="text-xs text-amber-300">Enter a positive whole number of seconds.</span>
+                  class="text-xs text-amber-300">Enter 1–300 whole seconds.</span>
               </label>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-5">
-              <div role="status">
-                <p
-                  v-if="preparing"
-                  class="text-sm font-medium">
-                  Updating preview…
-                </p>
-                <p
-                  v-else
-                  class="text-sm font-medium">
-                  {{ config ? 'Ready to render' : 'Waiting for a valid message and output settings' }}
-                </p>
-                <p class="text-xs text-zinc-400">
-                  JSON settings only. Video export isn’t available yet.
-                </p>
-              </div>
-              <button
-                class="flex items-center justify-center gap-2 rounded-lg bg-violet-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 enabled:hover:bg-violet-300"
-                :disabled="!config"
-                @click="download">
-                <Download :size="17" /> Save render config
-              </button>
-            </div>
+            <RenderControls
+              :config
+              :preparing />
           </section>
         </div>
       </div>
@@ -166,10 +147,11 @@
 </template>
 
 <script lang="ts" setup>
-import { AtSign, CheckCircle2, Download, MessageSquareText, SlidersHorizontal } from '@lucide/vue';
+import { AtSign, CheckCircle2, MessageSquareText, SlidersHorizontal } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import BadgePicker from '@/components/chat-editor/BadgePicker.vue';
 import ChatPreview from '@/components/chat-editor/ChatPreview.vue';
+import RenderControls from '@/components/chat-editor/RenderControls.vue';
 import { useChatEditor } from '@/composables/chat-editor.composable';
 
 const channel = import.meta.env.VITE_TWITCH_BROADCASTER_NAME || 'Global';
@@ -197,27 +179,15 @@ const widthHint = `Enter a whole width from ${minWidth} to ${maxWidth} px.`;
 const width = ref<number | ''>(defaultWidth);
 const duration = ref<number | ''>(20);
 const validWidth = computed(() => Number.isInteger(width.value) && Number(width.value) >= minWidth && Number(width.value) <= maxWidth);
-const validDuration = computed(() => Number.isSafeInteger(duration.value) && Number(duration.value) > 0);
+const validDuration = computed(() => Number.isInteger(duration.value) && Number(duration.value) > 0 && Number(duration.value) <= 300);
 const config = computed(() => !preparing.value && prepared.value && validWidth.value && validDuration.value
   ? {
       ...prepared.value,
-      maxWidth: width.value,
-      durationSeconds: duration.value,
+      maxWidth: Number(width.value),
+      durationSeconds: Number(duration.value),
       fps: 60,
     }
   : undefined);
-
-function download() {
-  if (!config.value) {
-    return;
-  }
-  const link = document.createElement('a');
-  const json = JSON.stringify(config.value, null, 2);
-  link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-  link.download = `chat-${config.value.message.userName}.json`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-}
 </script>
 
 <style scoped>

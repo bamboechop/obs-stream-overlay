@@ -5,25 +5,29 @@
     <title>Chat render fixture</title>
   </head>
   <body>
-    <ul id="fixture" class="relative h-[68px]"></ul>
+    <ul id="fixture" class="flex min-h-16 w-max items-end"></ul>
     <svg width="0" height="0">
       <filter id="subpixel" color-interpolation-filters="sRGB">
         <feConvolveMatrix order="1 2" kernelMatrix="0 1" targetY="0" edgeMode="none" />
       </filter>
     </svg>
     <script type="module">
-      import { createApp } from 'vue';
+      import { createApp, nextTick } from 'vue';
+      import { prepareCapture } from './capture.mjs';
       import * as chat from '@/services/chat-composition.service';
       import Fixture from './Fixture.vue';
       import '@/assets/main.css';
 
       window.chat = chat;
-      window.mountFixture = async (message) => {
+      window.prepareCapture = prepareCapture;
+      window.mountFixture = async (message, maxWidth = 673) => {
         const fonts = await document.fonts.load('900 16px "Geist Mono"');
         if (!fonts.length) {
           throw new Error('Missing Geist Mono');
         }
-        createApp(Fixture, { message }).mount('#fixture');
+        createApp(Fixture, { message, maxWidth }).mount('#fixture');
+        await nextTick();
+        await nextTick();
       };
     </script>
   </body>

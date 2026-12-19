@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { loopAtFrame } from './timing.mjs';
 
-function animation(timeBase, durations) {
+function animation(timeBase, durations, repetitions) {
   let pts = 0;
   const frames = durations.map((duration) => {
     const frame = { pts, duration };
@@ -15,8 +15,15 @@ function animation(timeBase, durations) {
       { time_base: timeBase },
     ],
     frames,
-  });
+  }, repetitions);
 }
+
+it('holds the last frame after a finite number of repeats', () => {
+  const once = animation('1/60', [2, 1], 0);
+  const twice = animation('1/60', [2, 1], 1);
+  assert.deepEqual([0, 2, 3, 5, 6, 90].map(once), [0, 1, 1, 1, 1, 1]);
+  assert.deepEqual([0, 2, 3, 5, 6, 90].map(twice), [0, 1, 0, 1, 1, 1]);
+});
 
 it('holds the APNG to each boundary, including the final frame, then loops', () => {
   const at = animation('1/100000', [
