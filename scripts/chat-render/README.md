@@ -1,13 +1,38 @@
-# Offline chat render proof and message preparation
+# Chat overlay editor and offline render proof
 
-This tests the rendering part of [BMB-370](https://linear.app/bmbchp/issue/BMB-370).
-It renders one fixed example. There is no editor, additional overlay route,
-Twitch connection, OBS dependency or new backend.
+The [BMB-370](https://linear.app/bmbchp/issue/BMB-370) editor and the fixed
+offline example use the same [message presentation](../../src/components/chat-editor/PreparedMessage.vue).
+
+## BMB-373 · Editing and previewing a message
+
+Run `npm run dev` and open `/chat-editor` directly. Use the existing Twitch
+client ID, registered `/twitch/callback` on this origin, broadcaster ID and
+name, and Toasterei base URL from the overlay environment. Sign in to Twitch
+if prompted. The editor runs without OBS or FFmpeg.
+
+1. Replace the broadcaster login and example message. The preview waits for
+   the latest username lookup, selected images and Geist Mono. Asset warnings
+   show which fallbacks are in use. Twitch requests share the overlay cache,
+   so a failed API response can persist for up to a minute before retrying.
+2. Filter badges by source and search across versions. Click a badge to
+   toggle it and use the arrows to change the order in the header.
+3. Set the maximum width in CSS pixels, including the avatar overhang.
+   The default 673 px allows 600 px of text. Short cards shrink to fit.
+   The preview scales down on smaller screens without changing the wrap.
+4. The default 20 seconds covers the full scroll cycle. The first five seconds
+   hold, the next ten scroll and the final five hold. The slider seeks the
+   text only. APNG and GIF playback uses the browser clock. The transparency
+   grid, gameplay still and custom background color only affect the preview.
+5. **Save render config** downloads `chat-<login>.json` with the prepared
+   `message`, `emoteAssets`, `warnings`, `maxWidth`, `durationSeconds` and
+   `fps` (60). This includes public asset URLs and no Twitch credentials.
+   BMB-374 covers rendering arbitrary configurations. The command below
+   still renders only the BMB-371 example.
 
 ## BMB-372 · Preparing a message
 
 [The composition service](../../src/services/chat-composition.service.ts) provides
-the data for the future editor and exporter. In the app, it uses the existing
+the data for the editor and exporter. In the app, it uses the existing
 `twitchRequest` authentication and request cache. The broadcaster configured in
 `VITE_TWITCH_BROADCASTER_ID` supplies the channel catalog regardless of who
 wrote the message.
@@ -103,7 +128,7 @@ ProRes file was tested as an overlay in Resolve.
   Vite builds only the fixture with the existing config. Requests
   outside the local asset map are blocked. No credentials or live data are needed.
 - [MessageContent.vue](../../src/components/bottom-bar/message-parts/MessageContent.vue)
-  measures overflow once after mounting. Its 38 px viewport shows two lines.
+  measures overflow after mounting and when emotes load. Its 38 px viewport shows two lines.
   The distance includes 19 px beyond the overflow. The fixture loads Geist Mono
   before mounting and reserves the 20 px square GIF so wrapping is stable.
   The 68 px host matches the bottom bar. The union of the card and the 64 px

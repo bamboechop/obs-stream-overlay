@@ -1,10 +1,16 @@
 # obs-stream-overlay
 
-## Offline chat render proof
+## Chat overlay editor
+
+Run `npm run dev` and open `/chat-editor` on the overlay origin configured for
+Twitch OAuth. Compose one message, choose and reorder badge versions, and
+preview wrapping, scrolling and emotes without connecting to OBS.
+**Save render config** downloads the prepared message and output settings
+as JSON. Video export for edited messages is tracked in BMB-374.
 
 `npm run render:chat` renders one fixed chat message to a transparent 60 fps
 ProRes 4444 MOV. See the [chat rendering notes](scripts/chat-render/README.md)
-for BMB-372 message preparation, the Chromium and FFmpeg prerequisites and
+for editor defaults, message preparation, the Chromium and FFmpeg prerequisites and
 the BMB-371 Resolve composite test.
 
 ## Webcam aspect ratio

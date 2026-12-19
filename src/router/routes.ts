@@ -16,7 +16,7 @@ import ScrollEmotesView from '@/views/ScrollEmotesView.vue';
 import ShowToastyView from '@/views/ShowToastyView.vue';
 import TimerView from '@/views/TimerView.vue';
 import ToastereiWheelView from '@/views/ToastereiWheelView.vue';
-import TrackmaniaTrackProgressView from '@/views/TrackmaniaTrackProgressView.vue'
+import TrackmaniaTrackProgressView from '@/views/TrackmaniaTrackProgressView.vue';
 import TwitchCallbackView from '@/views/TwitchCallbackView.vue';
 import WebcamView from '@/views/WebcamView.vue';
 
@@ -35,6 +35,12 @@ export const routes: RouteRecordRaw[] = [
     component: BskyPostsView,
     name: 'Bluesky Posts Component',
     path: '/bsky-posts',
+  },
+  {
+    component: () => import('@/views/ChatEditorView.vue'),
+    name: 'Chat overlay editor',
+    path: '/chat-editor',
+    meta: { standalone: true },
   },
   {
     component: DeathCounterView,
@@ -115,6 +121,7 @@ export const routes: RouteRecordRaw[] = [
     component: TwitchCallbackView,
     name: 'Twitch Callback',
     path: '/twitch/callback',
+    meta: { standalone: true },
   },
   {
     component: WebcamView,

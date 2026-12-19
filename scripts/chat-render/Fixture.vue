@@ -1,28 +1,9 @@
 <template>
-  <ChatMessage v-bind="message">
-    <template #header>
-      <MessageHeader
-        :available-badges="message.availableBadges"
-        :color="message.color"
-        :display-name="message.displayName"
-        msg-type="chat"
-        :user-badges="message.userBadges"
-        :user-name="message.userName" />
-    </template>
-    <template #content>
-      <MessageContent
-        :emotes="message.emotes"
-        msg-type="chat"
-        :text="message.text"
-        :user-id="message.userId" />
-    </template>
-  </ChatMessage>
+  <PreparedMessage :message />
 </template>
 
 <script setup>
-import ChatMessage from '@/components/bottom-bar/ChatMessage.vue';
-import MessageContent from '@/components/bottom-bar/message-parts/MessageContent.vue';
-import MessageHeader from '@/components/bottom-bar/message-parts/MessageHeader.vue';
+import PreparedMessage from '@/components/chat-editor/PreparedMessage.vue';
 
 defineProps({
   message: { type: Object, required: true },
