@@ -47,18 +47,18 @@ export async function buildFixture(includeEditor = false) {
   return assets;
 }
 
-export async function openFixture(page, assets, path = '/scripts/chat-render/index.html') {
+export async function openFixture(page, assets, path = '/scripts/chat-render/index.html', base = origin) {
   await page.route('**/*', (route) => {
-    const url = decodeURI(route.request().url());
-    const response = assets.get(url);
+    const url = route.request().url().replace(base, origin);
+    const response = assets.get(url) ?? assets.get(decodeURI(url));
     if (!response) {
       return route.abort();
     }
     return route.fulfill({
       ...response,
-      headers: { 'Access-Control-Allow-Origin': origin },
+      headers: { 'Access-Control-Allow-Origin': base },
     });
   });
   await page.addInitScript(() => localStorage.setItem('twitch-token', 'fixture'));
-  await page.goto(origin + path);
+  await page.goto(base + path);
 }

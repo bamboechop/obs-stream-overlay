@@ -13,6 +13,7 @@
     "preview": "npm run update:emote-flags && vite preview",
     "render:chat": "node scripts/chat-render/render.mjs",
     "test:chat": "node --test scripts/chat-render/*.test.mjs",
+    "test:export": "node --test scripts/chat-render/export.integration.mjs",
     "test:datasender": "node --test scripts/datasender/*.test.mjs",
     "type-check": "vue-tsc --build --force",
     "update:emote-flags": "node scripts/update-emote-flags.cjs"
