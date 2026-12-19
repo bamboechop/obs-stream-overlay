@@ -1,5 +1,5 @@
 <template>
-  <section class="grid gap-3">
+  <section class="grid min-w-0 grid-cols-1 gap-3">
     <div class="flex items-center justify-between">
       <h2 class="flex items-center gap-2 text-base font-semibold">
         <BadgeCheck :size="18" /> Badges
@@ -10,7 +10,7 @@
     <ol
       v-if="selected.length"
       aria-label="Badge order"
-      class="grid gap-1">
+      class="grid grid-cols-1 gap-1">
       <li
         v-for="(key, index) in selected"
         :key="key"
@@ -18,11 +18,17 @@
         <img
           v-if="catalog?.badges.has(key)"
           alt=""
-          class="mr-1 size-5"
+          class="mr-1 size-5 shrink-0"
           :src="catalog.badges.get(key)?.imageUrl" />
-        <div class="min-w-0 flex-1 truncate text-sm">
-          {{ catalog?.badges.get(key)?.title || key }}
-          <small class="block truncate text-zinc-400">{{ key }}</small>
+        <div class="min-w-0 flex-1 text-sm">
+          <span
+            class="block truncate"
+            :title="catalog?.badges.get(key)?.title || key">
+            {{ catalog?.badges.get(key)?.title || key }}
+          </span>
+          <small
+            class="block truncate text-zinc-400"
+            :title="key">{{ key }}</small>
         </div>
         <button
           :aria-label="`Move ${key} up`"
@@ -78,7 +84,7 @@
         :key="badge.key"
         :aria-pressed="selected.includes(badge.key)"
         class="flex min-w-0 items-center gap-2 rounded-lg border border-zinc-700/80 px-2 py-2 text-left aria-pressed:border-violet-400 aria-pressed:bg-violet-400/10"
-        :title="`${badge.key} · ${badge.description}`"
+        :title="`${badge.title || badge.setId} · ${badge.key} · ${badge.description}`"
         @click="toggle(badge.key)">
         <img
           alt=""

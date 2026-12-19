@@ -307,6 +307,36 @@ it('edits a single message, pages and orders badge versions, and saves the ready
   assert.ok(await save.isDisabled());
 });
 
+it('truncates long badge names and campaign keys inside the sidebar', async (t) => {
+  const campaign = 'campaign-37084588-4ba9dbc9-49d3-4629-8434-816221ad45ee';
+  const title = 'Lebkuchen 2026 · A very long holiday campaign badge name';
+  const { page } = await setup(t, (assets) => {
+    const [set] = assets.get(`${helix}/chat/badges?broadcaster_id=42`).json.data;
+    set.set_id = campaign;
+    set.versions[0].title = title;
+  }, '/chat-editor');
+  const option = page.getByRole('button', { name: title });
+  await option.click();
+  const order = page.getByLabel('Badge order');
+  const remove = order.getByRole('button', { name: /Remove/ });
+  const labels = [
+    option.getByText(title),
+    order.getByText(title),
+    order.getByText(`channel:${campaign}:1`),
+  ];
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    const sidebar = await page.locator('.panel').filter({ has: order }).boundingBox();
+    const control = await remove.boundingBox();
+    assert.ok(control.x + control.width <= sidebar.x + sidebar.width, `Remove spills out at ${width}px`);
+    for (const label of labels) {
+      assert.ok(await label.evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'));
+    }
+  }
+  await remove.click();
+  assert.equal(await order.count(), 0);
+});
+
 it('keeps the overlay geometry independent of preview size and wraps unbroken text', async (t) => {
   const { page } = await setup(t, undefined, '/chat-editor');
   page.setDefaultTimeout(5000);
