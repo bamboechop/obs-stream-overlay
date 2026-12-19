@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <title>Chat render fixture</title>
+  </head>
+  <body>
+    <ul id="fixture" class="relative h-[68px]"></ul>
+    <svg width="0" height="0">
+      <filter id="subpixel" color-interpolation-filters="sRGB">
+        <feConvolveMatrix order="1 2" kernelMatrix="0 1" targetY="0" edgeMode="none" />
+      </filter>
+    </svg>
+    <script type="module">
+      import { createApp } from 'vue';
+      import Fixture from './Fixture.vue';
+      import '@/assets/main.css';
+
+      window.mountFixture = async () => {
+        const fonts = await document.fonts.load('900 16px "Geist Mono"');
+        if (!fonts.length) {
+          throw new Error('Missing Geist Mono');
+        }
+        createApp(Fixture).mount('#fixture');
+      };
+    </script>
+  </body>
+</html>

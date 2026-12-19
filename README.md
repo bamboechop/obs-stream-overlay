@@ -1,5 +1,11 @@
 # obs-stream-overlay
 
+## Offline chat render proof
+
+`npm run render:chat` renders one fixed chat message to a transparent 60 fps
+ProRes 4444 MOV. See [BMB-371 setup, evidence and limitations](scripts/chat-render/README.md)
+for the Chromium and FFmpeg prerequisites and the Resolve composite test.
+
 ## Webcam aspect ratio
 
 Set `webcam-aspect-ratio` in the webcam URL, for example
