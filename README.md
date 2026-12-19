@@ -5,12 +5,15 @@
 Run `npm run dev` and open `/chat-editor` on the overlay origin configured for
 Twitch OAuth. Compose one message, choose and reorder badge versions, and
 preview wrapping, scrolling and emotes without connecting to OBS.
+Set **Maximum width** for wrapping and **Export scale** for pixel density.
+The default is 1×. At 2×, a 480 × 68 card exports at 960 × 136 with the
+same layout. The preview shows the expected MOV size.
 Choose **Render video**, then **Download MOV** to save a transparent
 60 fps ProRes 4444 overlay for Resolve. Local rendering requires FFmpeg,
 FFprobe and `npx playwright-core install chromium --only-shell`.
 **Save render config** also downloads the prepared message as JSON.
 
-`npm run test:export` exercises the editor through two downloads with mock
+`npm run test:export` exercises the editor through 1× and 2× downloads with mock
 Twitch data. `npm run render:chat` reproduces the original fixed example.
 See the [chat rendering notes](scripts/chat-render/README.md) for setup,
 troubleshooting and Resolve composite checks.

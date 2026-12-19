@@ -2,7 +2,10 @@ import { Buffer } from 'node:buffer';
 import { fps } from './timing.mjs';
 
 export function validateConfig(config) {
-  const { durationSeconds, maxWidth, message, emoteAssets } = config ?? {};
+  const { durationSeconds, maxWidth, exportScale = 1, message, emoteAssets } = config ?? {};
+  if (![1, 2, 3, 4].includes(exportScale)) {
+    throw new Error('Choose an export scale of 1×, 2×, 3× or 4×.');
+  }
   if (config?.fps !== fps || !Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > 300) {
     throw new Error('Choose a duration between 1 and 300 seconds at 60 fps.');
   }

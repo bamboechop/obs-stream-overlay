@@ -14,10 +14,10 @@ before(async () => {
 });
 after(async () => browser?.close());
 
-async function setup(t, configure = () => {}, path) {
+async function setup(t, configure = () => {}, path, deviceScaleFactor = 1) {
   const assets = mockAssets(fixture);
   configure(assets);
-  const page = await browser.newPage();
+  const page = await browser.newPage({ deviceScaleFactor });
   t.after(() => page.close());
   const requests = [];
   const errors = [];
@@ -45,7 +45,7 @@ it('resolves a typed login with the existing auth and shares ordered assets with
       found[0].key,
     ];
     const prepared = await prepareChatMessage(user, catalog, text, selected);
-    await window.mountFixture(JSON.parse(JSON.stringify(prepared.message)));
+    await window.mountFixture(JSON.parse(JSON.stringify(prepared.message)), 673, prepared.emoteAssets);
     return { user, found, prepared };
   }, text);
   assert.deepEqual(result.user, {
@@ -85,6 +85,63 @@ it('resolves a typed login with the existing auth and shares ordered assets with
   assert.equal(api.length, 6);
   assert.ok(api.every(req => req.headers().authorization === 'Bearer fixture' && req.headers()['client-id'] === 'fixture'));
   assert.equal(requests.filter(req => req.url().endsWith('/metadata')).length, 1);
+});
+
+it('uses the largest supported variant and rejects a still returned for an animated emote', async (t) => {
+  const url = 'https://static-cdn.jtvnw.net/emoticons/v2/raid/animated/light/2.0';
+  const { page } = await setup(t, (assets) => {
+    const raid = assets.get(`${helix}/chat/emotes?broadcaster_id=42`).json.data[1];
+    raid.scale = ['2.0', '1.0'];
+    raid.theme_mode = ['light'];
+    assets.set(url, { path: 'public/emotes/bamboe1Derp.png' });
+  });
+  await assert.rejects(page.evaluate(async () => {
+    const user = await window.chat.resolveChatUser('toasty');
+    const catalog = await window.chat.loadChatCatalog();
+    const prepared = await window.chat.prepareChatMessage(user, catalog, 'bamboe1Raid');
+    return window.prepareCapture({ ...prepared, maxWidth: 480 });
+  }), /Expected an animated emote/);
+});
+
+it('captures the same wrapped lines, images and scroll positions at every device density', async (t) => {
+  let baseline;
+  for (const scale of [1, 2, 3, 4]) {
+    const { page } = await setup(t, undefined, undefined, scale);
+    const { clip, layout } = await page.evaluate(async () => {
+      const user = await window.chat.resolveChatUser('toasty');
+      const catalog = await window.chat.loadChatCatalog();
+      const text = 'hello LUL bamboe1Raid wrapped words '.repeat(6);
+      const prepared = await window.chat.prepareChatMessage(user, catalog, text, ['global:subscriber:1']);
+      const clip = await window.prepareCapture({ ...prepared, maxWidth: 481 });
+      const content = document.querySelector('.word-wrap-break-word');
+      const lines = document.createRange();
+      lines.selectNodeContents(content);
+      const boxes = [
+        ...lines.getClientRects(),
+        ...Array.from(document.images, img => img.getBoundingClientRect()),
+      ];
+      const positions = [];
+      for (const frame of [0, 300, 301, 600, 900, 1200]) {
+        await window.seek(frame);
+        positions.push(new DOMMatrix(getComputedStyle(content).transform).m42);
+      }
+      return {
+        clip,
+        layout: {
+          boxes: boxes.map(box => box.toJSON()),
+          positions,
+        },
+      };
+    });
+    assert.deepEqual(clip, { x: 0, y: 0, width: 481, height: 68 });
+    assert.ok(layout.positions[2] < 0);
+    baseline ??= layout;
+    assert.deepEqual(layout, baseline);
+    const png = await page.screenshot({ clip, omitBackground: true });
+    assert.equal(png.readUInt32BE(16), 481 * scale);
+    assert.equal(png.readUInt32BE(20), 68 * scale);
+    await page.close();
+  }
 });
 
 it('distinguishes unknown logins from failed lookups and falls back on missing color and avatar', async (t) => {
@@ -128,7 +185,7 @@ it('reuses previews during edits, retries broken images and only shows the reque
   assert.deepEqual(Object.keys(results[1].message.userBadges), ['channel:subscriber:1', 'global:subscriber:1']);
   assert.equal(requests.filter(req => req.url() === emote('25')).length, 1);
   assert.equal(requests.filter(req => req.url() === emote('raid')).length, 2);
-  assert.equal(requests.filter(req => req.url().endsWith('Gold.png')).length, 0);
+  assert.equal(requests.filter(req => req.url() === badge('2', 'Gold').image_url_4x).length, 0);
 });
 
 it('still resolves the avatar for live chat messages without a prepared URL', async (t) => {
@@ -155,7 +212,7 @@ it('keeps working sources and original text when catalogs or images fail', async
     assets.delete(`${origin}/v1/avatars/123/metadata`);
     assets.delete(`${helix}/chat/emotes/global`);
     assets.delete(`${helix}/chat/badges?broadcaster_id=42`);
-    assets.delete(`https://static-cdn.jtvnw.net/badges/v1/Gold.png`);
+    assets.delete(badge('2', 'Gold').image_url_4x);
     assets.delete(emote('raid'));
   });
   const result = await page.evaluate(async () => {
@@ -166,7 +223,7 @@ it('keeps working sources and original text when catalogs or images fail', async
       'channel:subscriber:1',
       'global:subscriber:1',
     ]);
-    await window.mountFixture(prepared.message);
+    await window.mountFixture(prepared.message, 673, prepared.emoteAssets);
     return prepared;
   });
   assert.equal(result.message.avatarUrl, null);
@@ -214,6 +271,12 @@ it('edits a single message, pages and orders badge versions, and saves the ready
   assert.equal(await card.locator('> img').getAttribute('src'), avatar);
   await page.getByLabel('Text scroll', { exact: true }).fill('10');
   await page.getByLabel('Play text scroll').waitFor();
+  const scale = page.getByLabel('Export scale');
+  assert.equal(await scale.inputValue(), '1');
+  await page.getByText('MOV 320 × 68 px').waitFor();
+  await scale.selectOption('4');
+  await page.getByText('MOV 1280 × 272 px').waitFor();
+  assert.equal((await card.boundingBox()).width, 305);
   assert.ok(await card.locator('.word-wrap-break-word').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42 < 0));
   await page.getByLabel('Play text scroll').click();
   const save = page.getByRole('button', { name: 'Save render config' });
@@ -222,6 +285,7 @@ it('edits a single message, pages and orders badge versions, and saves the ready
   const download = await pending;
   const config = JSON.parse(await readFile(await download.path(), 'utf8'));
   assert.equal(config.maxWidth, 320);
+  assert.equal(config.exportScale, 4);
   assert.equal(config.durationSeconds, 12);
   assert.equal(config.fps, 60);
   assert.equal(config.message.avatarUrl, avatar);

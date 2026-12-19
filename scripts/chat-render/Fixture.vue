@@ -1,5 +1,6 @@
 <template>
   <PreparedMessage
+    :emote-assets
     :max-width
     :message />
 </template>
@@ -8,6 +9,7 @@
 import PreparedMessage from '@/components/chat-editor/PreparedMessage.vue';
 
 defineProps({
+  emoteAssets: Array,
   maxWidth: { type: Number, required: true },
   message: { type: Object, required: true },
 });

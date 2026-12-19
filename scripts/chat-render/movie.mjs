@@ -115,7 +115,7 @@ export async function renderMovie(movie, {
   images,
   example,
   check,
-  scale = 1,
+  scale = config?.exportScale ?? 1,
   signal = new AbortController().signal,
   progress = () => {},
 }) {
@@ -145,13 +145,20 @@ export async function renderMovie(movie, {
       : config;
     const frameCount = snapshot.durationSeconds * fps;
     const clip = await page.evaluate(data => window.prepareCapture(data), snapshot);
+    // Measure and round in CSS pixels once. Chromium rasterizes the same
+    // rectangle at device density, including text and translucent edges.
+    const width = clip.width * scale;
+    const height = clip.height * scale;
+    if (width * height > 3840 * 2160) {
+      throw new Error('Output exceeds 8.3 megapixels per frame. Reduce export scale or remove badges.');
+    }
     let png;
     async function render(frame) {
       signal.throwIfAborted();
       const changed = await page.evaluate(index => window.seek(index), frame);
       // Reuse the PNG during holds. The encoder still receives all 60 samples per second.
       if (changed || !png) {
-        png = await page.screenshot({ clip, omitBackground: true });
+        png = await page.screenshot({ clip, omitBackground: true, scale: 'device' });
       }
       return png;
     }
@@ -169,7 +176,7 @@ export async function renderMovie(movie, {
     }
     await encode(movie, frames(), signal);
     progress('Checking duration and transparency', frameCount, frameCount);
-    return verify(movie, first, frameCount, clip.width * scale, clip.height * scale);
+    return verify(movie, first, frameCount, width, height);
   } finally {
     signal.removeEventListener('abort', abort);
     await browser.close();

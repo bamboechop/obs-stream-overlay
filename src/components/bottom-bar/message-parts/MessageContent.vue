@@ -34,6 +34,7 @@ import { parseMessage } from '@/common/helpers/twitch-message.helper';
 
 const props = defineProps<{
   emotes?: { [emoteid: string]: string[] };
+  emoteUrls?: Map<string, string>;
   msgId?: 'gigantified-emote-message' | 'highlighted-message';
   msgType: 'chat' | 'action';
   text: string;
@@ -53,7 +54,7 @@ const isGigantifiedEmoteMessage = props.msgType === 'chat' && 'msgId' in props &
 const THRESHOLD = 2;
 
 onMounted(async () => {
-  messageParts.value = parseMessage(props.emotes, props.text, 'dark', isGigantifiedEmoteMessage ? '3.0' : '2.0');
+  messageParts.value = parseMessage(props.emotes, props.text, 'dark', isGigantifiedEmoteMessage ? '3.0' : '2.0', props.emoteUrls);
 
   await nextTick();
   measureOverflow();

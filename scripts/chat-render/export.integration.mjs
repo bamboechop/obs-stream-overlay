@@ -10,12 +10,14 @@ import { buildFixture, helix, openFixture, origin } from './fixture.mjs';
 import { emote, mockAssets } from './mock-assets.mjs';
 import { renderMiddleware } from './plugin.mjs';
 
-it('downloads a repeatable transparent MOV through the editor with concurrent animations', { timeout: 420000 }, async (t) => {
+it('downloads repeatable transparent MOVs with the same animation timing at 1× and 2×', { timeout: 600000 }, async (t) => {
   const assets = mockAssets(await buildFixture(true));
   assets.get(`${helix}/chat/emotes?broadcaster_id=42`).json.data.push({
     id: 'clap',
     name: 'bamboe1Clap',
     format: ['animated'],
+    scale: ['3.0'],
+    theme_mode: ['dark'],
   });
   assets.set(emote('clap'), { path: 'public/emotes/bamboe1Clap.gif' });
   let fail = true;
@@ -56,7 +58,7 @@ it('downloads a repeatable transparent MOV through the editor with concurrent an
         box.height,
         box.x - bounds.x,
         box.y - bounds.y,
-      ].map(Math.round).join(':');
+      ].map(Math.round);
     });
   });
   await page.getByLabel('Text scroll', { exact: true }).fill('10');
@@ -83,29 +85,44 @@ it('downloads a repeatable transparent MOV through the editor with concurrent an
   await mkdir('artifacts/chat-render', { recursive: true });
   const path = resolve('artifacts/chat-render', first.suggestedFilename());
   await first.saveAs(path);
-  // Both emotes must move independently during the initial five-second
-  // text hold. The avatar's first transition is exactly at frame 300.
-  for (const [index, crop] of crops.entries()) {
-    const hashes = execFileSync('ffmpeg', [
-      '-v',
-      'error',
-      '-i',
-      path,
-      '-frames:v',
-      index ? '60' : '301',
-      '-vf',
-      `crop=${crop}`,
-      '-f',
-      'framemd5',
-      '-',
-    ], { encoding: 'utf8' }).trim().split('\n').filter(line => !line.startsWith('#')).map(line => line.split(',').at(-1));
-    if (index) {
-      assert.ok(new Set(hashes).size > 1, `Frozen emote in ${crop}`);
-    } else {
-      assert.equal(hashes[0], hashes[299]);
-      assert.notEqual(hashes[299], hashes[300]);
+  function checkAnimation(file, scale) {
+    // Both GIFs move during the text hold. Check the first Raid loop,
+    // the APNG transition and the start of scrolling in a text-only crop.
+    const text = [110, 36, 110, 31];
+    for (const [index, bounds] of [...crops, text].entries()) {
+      const crop = bounds.map(value => value * scale).join(':');
+      const hashes = execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-i',
+        file,
+        '-frames:v',
+        '303',
+        '-vf',
+        `crop=${crop}`,
+        '-f',
+        'framemd5',
+        '-',
+      ], { encoding: 'utf8' }).trim().split('\n').filter(line => !line.startsWith('#')).map(line => line.split(',').at(-1));
+      if (index === 0) {
+        assert.equal(hashes[0], hashes[299]);
+        assert.notEqual(hashes[299], hashes[300]);
+      } else if (index === 3) {
+        assert.equal(hashes[0], hashes[300]);
+        assert.notEqual(hashes[300], hashes[301]);
+        assert.notEqual(hashes[301], hashes[302]);
+      } else {
+        assert.ok(new Set(hashes.slice(0, 60)).size > 1, `Frozen emote in ${crop}`);
+        if (index === 1) {
+          assert.equal(hashes[0], hashes[3]);
+          assert.notEqual(hashes[3], hashes[4]);
+          assert.equal(hashes[0], hashes[92]);
+        }
+      }
     }
   }
+  await page.getByText('Video ready · 480 × 68 px').waitFor();
+  checkAnimation(path, 1);
   const hash = file => execFileSync('ffmpeg', [
     '-v',
     'error',
@@ -122,6 +139,15 @@ it('downloads a repeatable transparent MOV through the editor with concurrent an
   const second = await download('Render again');
   assert.notEqual(first.suggestedFilename(), second.suggestedFilename());
   assert.equal(hash(await second.path()), expected);
+  await page.getByLabel('Export scale').selectOption('2');
+  assert.equal(await link.count(), 0);
+  await page.getByText('MOV 960 × 136 px').waitFor();
+  const dense = await download('Render video');
+  await page.getByText('Video ready · 960 × 136 px').waitFor();
+  const densePath = resolve('artifacts/chat-render', dense.suggestedFilename());
+  await dense.saveAs(densePath);
+  console.info(densePath);
+  checkAnimation(densePath, 2);
   await page.getByLabel('Message', { exact: true }).fill('new text');
   assert.equal(await link.count(), 0);
 });

@@ -97,7 +97,7 @@ interface Movie {
 }
 
 const props = defineProps<{
-  config?: PreparedChat & { fps: number; durationSeconds: number; maxWidth: number };
+  config?: PreparedChat & { fps: number; durationSeconds: number; maxWidth: number; exportScale: number };
   preparing: boolean;
 }>();
 

@@ -37,7 +37,7 @@ export async function getUserIdByUserName(username: string): Promise<string | un
   }
 }
 
-export async function getChatBadges(broadcasterId?: string): Promise<Record<string, IBadge[]>> {
+export async function getChatBadges(broadcasterId?: string, quality: 'standard' | 'largest' = 'standard'): Promise<Record<string, IBadge[]>> {
   const endpoint = broadcasterId
     ? `badges?broadcaster_id=${encodeURIComponent(broadcasterId)}`
     : 'badges/global';
@@ -47,7 +47,9 @@ export async function getChatBadges(broadcasterId?: string): Promise<Record<stri
     badges[set.set_id] = set.versions.map(version => ({
       description: version.description,
       id: version.id,
-      imageUrl: version.image_url_1x,
+      imageUrl: quality === 'largest'
+        ? version.image_url_4x || version.image_url_2x || version.image_url_1x
+        : version.image_url_1x,
       title: version.title,
     }));
   }
@@ -98,14 +100,14 @@ export function getChatEmoteUrl(id: string, theme: 'dark' | 'light' = 'dark', sc
   return getEmoteAsUrl(id, theme, scale);
 }
 
-export function parseMessage(emotes: { [emoteid: string]: string[] } | undefined, text: string, theme: 'dark' | 'light' = 'dark', scale: '1.0' | '2.0' | '3.0' = '1.0') {
+export function parseMessage(emotes: { [emoteid: string]: string[] } | undefined, text: string, theme: 'dark' | 'light' = 'dark', scale: '1.0' | '2.0' | '3.0' = '1.0', emoteUrls?: Map<string, string>) {
   const messageParts: Record<string, string | undefined>[] = [];
   for (const messagePart of parseEmotesInMessage(emotes as Record<string, string[]>, text)) {
     messageParts.push({
       raw: messagePart.raw,
       type: messagePart.type,
       value: messagePart.type === 'emote'
-        ? getChatEmoteUrl(messagePart.value, theme, scale)
+        ? emoteUrls?.get(messagePart.value) ?? getChatEmoteUrl(messagePart.value, theme, scale)
         : messagePart.value,
     });
   }

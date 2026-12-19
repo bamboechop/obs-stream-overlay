@@ -1,6 +1,6 @@
 import type { IBadge, IChat } from '@/common/interfaces/index.interface';
 import { preloadImage, resolveToastyAvatar } from '@/common/helpers/common.helper';
-import { DEFAULT_CHAT_COLOR, getChatBadges, getChatEmoteUrl, getUserByLogin } from '@/common/helpers/twitch-message.helper';
+import { DEFAULT_CHAT_COLOR, getChatBadges, getUserByLogin } from '@/common/helpers/twitch-message.helper';
 import { twitchRequest } from '@/services/twitch-auth.service';
 
 type Source = 'global' | 'channel';
@@ -82,17 +82,33 @@ export async function resolveChatUser(username: string): Promise<ChatUser | unde
   };
 }
 
+interface EmoteResponse {
+  template: string;
+  data: { id: string; name: string; format: string[]; scale: string[]; theme_mode: string[] }[];
+}
+
 async function getEmotes(broadcasterId?: string) {
   const endpoint = broadcasterId
     ? `emotes?broadcaster_id=${encodeURIComponent(broadcasterId)}`
     : 'emotes/global';
-  const { data } = await twitchRequest<{ data: { id: string; name: string; format: string[] }[] }>(`https://api.twitch.tv/helix/chat/${endpoint}`, { method: 'GET' }, 60);
-  return data.map(({ id, name, format }) => ({
-    id,
-    name,
-    url: getChatEmoteUrl(id),
-    animated: format.includes('animated'),
-  }));
+  const { data, template } = await twitchRequest<EmoteResponse>(`https://api.twitch.tv/helix/chat/${endpoint}`, { method: 'GET' }, 60);
+  const assets: EmoteAsset[] = [];
+  for (const { id, name, format, scale, theme_mode: themes } of data) {
+    const largest = ['3.0', '2.0', '1.0'].find(size => scale.includes(size));
+    const animated = format.includes('animated');
+    if (!largest || !themes.length || (!animated && !format.includes('static'))) {
+      continue;
+    }
+    // Helix's images property always points at static emotes.
+    const url = template.replace('{{id}}', id)
+      .replace('{{format}}', animated ? 'animated' : 'static')
+      .replace('{{theme_mode}}', themes.includes('dark')
+        ? 'dark'
+        : themes[0])
+      .replace('{{scale}}', largest);
+    assets.push({ id, name, url, animated });
+  }
+  return assets;
 }
 
 export async function loadChatCatalog(): Promise<ChatCatalog> {
@@ -114,7 +130,7 @@ export async function loadChatCatalog(): Promise<ChatCatalog> {
       ? channelId
       : undefined;
     const [badges, emotes] = await Promise.allSettled([
-      getChatBadges(id),
+      getChatBadges(id, 'largest'),
       getEmotes(id),
     ]);
     return { source, badges, emotes };

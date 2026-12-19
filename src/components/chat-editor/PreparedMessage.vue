@@ -15,6 +15,7 @@
     <template #content>
       <MessageContent
         class="message-content"
+        :emote-urls="new Map(emoteAssets?.map(asset => [asset.id, asset.url]))"
         :emotes="message.emotes"
         msg-type="chat"
         :text="message.text"
@@ -30,6 +31,7 @@ import MessageContent from '@/components/bottom-bar/message-parts/MessageContent
 import MessageHeader from '@/components/bottom-bar/message-parts/MessageHeader.vue';
 
 defineProps<{
+  emoteAssets?: PreparedChat['emoteAssets'];
   message: PreparedChat['message'];
   maxWidth?: number;
 }>();

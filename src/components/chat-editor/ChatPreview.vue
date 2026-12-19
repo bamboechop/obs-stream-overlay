@@ -45,6 +45,7 @@
         @animationstart="captureScroll">
         <PreparedMessage
           :key="`${revision}-${maxWidth}`"
+          :emote-assets
           :max-width
           :message />
       </ul>
@@ -60,7 +61,8 @@
       <span
         v-if="message"
         class="font-geist-mono">
-        {{ Math.ceil(width) }} × {{ Math.ceil(height) }} px · {{ Math.round(scale * 100) }}%
+        {{ Math.ceil(width) }} × {{ Math.ceil(height) }} CSS px · {{ Math.round(scale * 100) }}%
+        <strong class="text-zinc-200">→ MOV {{ Math.ceil(width) * exportScale }} × {{ Math.ceil(height) * exportScale }} px</strong>
       </span>
     </div>
     <div
@@ -106,6 +108,8 @@ import PreparedMessage from './PreparedMessage.vue';
 
 const props = defineProps<{
   message?: PreparedChat['message'];
+  emoteAssets?: PreparedChat['emoteAssets'];
+  exportScale: number;
   revision: number;
   status: string;
   maxWidth: number;

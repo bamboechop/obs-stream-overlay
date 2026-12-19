@@ -32,6 +32,12 @@ async function listen(t, handler) {
 
 it('accepts a text-only snapshot and rejects invalid output settings and untrusted sources', () => {
   validateConfig(config);
+  for (const exportScale of [1, 2, 3, 4]) {
+    validateConfig({ ...config, exportScale });
+  }
+  for (const exportScale of [0, -1, 1.5, 5, '2', null]) {
+    assert.throws(() => validateConfig({ ...config, exportScale }), /export scale/);
+  }
   assert.equal(assetUrls(config).size, 0);
   assert.throws(() => validateConfig({ ...config, durationSeconds: 0 }), /duration/);
   assert.throws(() => validateConfig({ ...config, maxWidth: 1921 }), /width/);
