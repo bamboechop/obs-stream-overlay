@@ -20,7 +20,8 @@
             :alt="part.raw"
             class="max-h-5 max-w-5 inline-block"
             :class="{ invert: msgId === 'highlighted-message' }"
-            :src="part.value" />
+            :src="part.value"
+            @load="measureOverflow" />
         </template>
       </template>
     </span>
@@ -55,6 +56,10 @@ onMounted(async () => {
   messageParts.value = parseMessage(props.emotes, props.text, 'dark', isGigantifiedEmoteMessage ? '3.0' : '2.0');
 
   await nextTick();
+  measureOverflow();
+});
+
+function measureOverflow() {
   if (textElement.value && textWrapper.value) {
     const contentHeight = textElement.value.scrollHeight;
     const visibleHeight = textWrapper.value.clientHeight;
@@ -64,7 +69,7 @@ onMounted(async () => {
       scrollDistance.value = contentHeight - visibleHeight + 19; // add additional 19px to account for the line height of the text, 900 font-weight needs more space
     }
   }
-});
+}
 </script>
 
 <style scoped>

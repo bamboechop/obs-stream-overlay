@@ -11,7 +11,11 @@ export function response(...data) {
 
 // Build with the application's Vue and Tailwind config but no local .env.
 // Playwright intercepts every request, including the mock Helix responses.
-export async function buildFixture() {
+export async function buildFixture(includeEditor = false) {
+  const input = ['scripts/chat-render/index.html'];
+  if (includeEditor) {
+    input.push('index.html');
+  }
   const { output } = await build({
     envDir: false,
     define: {
@@ -23,7 +27,7 @@ export async function buildFixture() {
     build: {
       write: false,
       copyPublicDir: false,
-      rolldownOptions: { input: 'scripts/chat-render/index.html' },
+      rolldownOptions: { input },
     },
   });
   const assets = new Map();
@@ -37,10 +41,13 @@ export async function buildFixture() {
   }
   const font = '/fonts/GeistMono/GeistMono[wght].ttf';
   assets.set(origin + font, { path: `public${font}` });
+  if (includeEditor) {
+    assets.set(`${origin}/chat-editor`, assets.get(`${origin}/index.html`));
+  }
   return assets;
 }
 
-export async function openFixture(page, assets) {
+export async function openFixture(page, assets, path = '/scripts/chat-render/index.html') {
   await page.route('**/*', (route) => {
     const url = decodeURI(route.request().url());
     const response = assets.get(url);
@@ -53,5 +60,5 @@ export async function openFixture(page, assets) {
     });
   });
   await page.addInitScript(() => localStorage.setItem('twitch-token', 'fixture'));
-  await page.goto(`${origin}/scripts/chat-render/index.html`);
+  await page.goto(origin + path);
 }
