@@ -1,8 +1,54 @@
-# BMB-371 · Offline chat render proof
+# Offline chat render proof and message preparation
 
 This tests the rendering part of [BMB-370](https://linear.app/bmbchp/issue/BMB-370).
 It renders one fixed example. There is no editor, additional overlay route,
 Twitch connection, OBS dependency or new backend.
+
+## BMB-372 · Preparing a message
+
+[The composition service](../../src/services/chat-composition.service.ts) provides
+the data for the future editor and exporter. In the app, it uses the existing
+`twitchRequest` authentication and request cache. The broadcaster configured in
+`VITE_TWITCH_BROADCASTER_ID` supplies the channel catalog regardless of who
+wrote the message.
+
+```ts
+const user = await resolveChatUser(login);
+const catalog = await loadChatCatalog();
+const options = searchBadges(catalog, query);
+if (user) {
+  const prepared = await prepareChatMessage(user, catalog, text, orderedBadgeKeys);
+}
+```
+
+- Resolve the login when it changes. An empty or unknown login returns
+  `undefined`. A failed user request rejects. Missing chat color uses the
+  overlay's `#007896`. The avatar uses the versioned toasty PNG, then the
+  default image, then `null` if neither loads.
+- Keep the catalog while editing. Search matches words across source, set ID,
+  version ID, title and description. Each result includes an `imageUrl` for
+  previews. Pass the selected `key` values in display order. A key such as
+  `channel:subscriber:1` is distinct from `global:subscriber:1`. Repeated
+  keys appear once. No user badges are inferred.
+- Match exact, case-sensitive, whitespace-separated emote codes. Channel
+  codes win name collisions. Unicode code point offsets feed the same
+  `tmi-utils` parser as live chat. For example, `LUL` matches in
+  `😂 haha wie lustig LUL`, while `LULZ` and `/LUL` stay literal.
+- Each preparation returns a JSON-safe snapshot. Supply `message` to the
+  existing components as in [Fixture.vue](Fixture.vue). Remount for each
+  snapshot because these components parse and measure on mount. The exporter
+  can use `message.avatarUrl`, the selected `message.availableBadges` and
+  `emoteAssets` without Twitch credentials. Keep original image bytes for
+  animation decoding. A PNG extension alone cannot distinguish APNG.
+- Surface `warnings` when sources or assets fail. Working sources remain
+  usable, missing badges are omitted and failed emotes stay literal.
+  Successful image checks are reused for the lifetime of the catalog.
+  Failures retry on the next preparation.
+
+The browser tests and render command use intercepted Helix and avatar
+responses, a dummy token in an isolated browser context and local image
+files. They exercise the real Vue components and request path offline.
+Authenticated Twitch access and production CDN availability remain unverified.
 
 ## Reproduce
 
@@ -53,8 +99,8 @@ ProRes file was tested as an overlay in Resolve.
   are disabled to start on the settled card.
 - The avatar loader requests version metadata and preloads a PNG. The parser
   expects Twitch character ranges and constructs CDN URLs with `tmi-utils`.
-  The fixture supplies one range and intercepts the resulting requests in
-  Playwright. Vite builds only the fixture with the existing config. Requests
+  The fixture derives ranges from typed text and the intercepted emote catalog.
+  Vite builds only the fixture with the existing config. Requests
   outside the local asset map are blocked. No credentials or live data are needed.
 - [MessageContent.vue](../../src/components/bottom-bar/message-parts/MessageContent.vue)
   measures overflow once after mounting. Its 38 px viewport shows two lines.
@@ -144,10 +190,9 @@ Additional checks performed on this export, separate from the npm commands:
   preserved even then. Handle finite loop counts, malformed or zero delays
   and format-specific decoder defaults explicitly before accepting other assets.
 - Keep the Vue components and timestamp-based sampling for the next stage.
-  Make the preview and renderer share resolved assets and dimensions, await
-  fonts and images before measuring, and remeasure on edits. Replace fixture
-  request interception with explicit asset inputs. The current selectors,
-  Twitch range, viewport and checks assume this exact message. Budget for
-  decoded image memory and disk usage or stream frames into FFmpeg for longer
-  exports. Real user lookup, badge selection and raw-text emote recognition
-  belong to the subsequent issues.
+  Make the preview and renderer share dimensions, await fonts and images before
+  measuring, and remeasure on edits. The proof still decodes two fixed local
+  image files. Its selectors, viewport and checks assume this exact message.
+  The final exporter will need to fetch and decode the snapshot's assets
+  before capture. Budget for decoded image memory and disk usage or stream
+  frames into FFmpeg for longer exports.

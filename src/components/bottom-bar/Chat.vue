@@ -8,13 +8,13 @@
           v-if="message.msgType === 'action' || message.msgType === 'chat'"
           :ref="(el) => messageRefs[index] = el as ComponentPublicInstance<typeof ChatMessage>"
           v-bind="message"
-          :color="message.color ?? '#007896'"
+          :color="message.color ?? DEFAULT_CHAT_COLOR"
           :message-index="index"
           :message-offset="getMessageOffset(index)">
           <template #header>
             <MessageHeader
               :available-badges="message.availableBadges"
-              :color="message.color ?? '#007896'"
+              :color="message.color ?? DEFAULT_CHAT_COLOR"
               :display-name="message.displayName"
               :msg-type="message.msgType"
               :user-badges="message.userBadges"
@@ -69,6 +69,7 @@ import { useMediaControls } from '@vueuse/core';
 import { storeToRefs } from 'pinia';
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { PRIMARY_BOT_ACCOUNT_USERNAME } from '@/common/constants/bot-accounts.constant';
+import { DEFAULT_CHAT_COLOR } from '@/common/helpers/twitch-message.helper';
 import ChatMessage from '@/components/bottom-bar/ChatMessage.vue';
 import MessageContent from '@/components/bottom-bar/message-parts/MessageContent.vue';
 import MessageHeader from '@/components/bottom-bar/message-parts/MessageHeader.vue';

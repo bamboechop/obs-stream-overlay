@@ -13,15 +13,17 @@
     </svg>
     <script type="module">
       import { createApp } from 'vue';
+      import * as chat from '@/services/chat-composition.service';
       import Fixture from './Fixture.vue';
       import '@/assets/main.css';
 
-      window.mountFixture = async () => {
+      window.chat = chat;
+      window.mountFixture = async (message) => {
         const fonts = await document.fonts.load('900 16px "Geist Mono"');
         if (!fonts.length) {
           throw new Error('Missing Geist Mono');
         }
-        createApp(Fixture).mount('#fixture');
+        createApp(Fixture, { message }).mount('#fixture');
       };
     </script>
   </body>

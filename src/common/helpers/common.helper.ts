@@ -16,7 +16,9 @@ interface AvatarMetadataResponse {
 }
 
 function buildToastereiUrl(baseUrl: string, path: string): string {
-  const normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+  const normalizedBaseUrl = baseUrl.endsWith('/')
+    ? baseUrl
+    : `${baseUrl}/`;
   return new URL(path, normalizedBaseUrl).toString();
 }
 
@@ -42,4 +44,24 @@ export async function getVersionedToastereiAvatarUrl(baseUrl: string, userId: st
   versionedAvatarUrl.searchParams.set('v', avatarVersion);
 
   return versionedAvatarUrl.toString();
+}
+
+// Keep the original PNG URL. The file may contain an APNG animation.
+export async function resolveToastyAvatar(baseUrl: string, userId: string): Promise<string | null> {
+  try {
+    const custom = await getVersionedToastereiAvatarUrl(baseUrl, userId);
+    if (custom) {
+      await preloadImage(custom);
+      return custom;
+    }
+  } catch {
+    // Both missing metadata and a broken versioned image use the default.
+  }
+  try {
+    const fallback = buildToastereiUrl(baseUrl, 'avatars/default.png');
+    await preloadImage(fallback);
+    return fallback;
+  } catch {
+    return null;
+  }
 }

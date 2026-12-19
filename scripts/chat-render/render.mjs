@@ -3,11 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import { build } from 'vite';
+import { buildFixture, helix, openFixture, origin, response } from './fixture.mjs';
 import { fps, loopAtFrame } from './timing.mjs';
 
 const output = resolve('artifacts/chat-render');
-const origin = 'https://chat.test';
 const frameCount = 21 * fps;
 mkdirSync(output, { recursive: true });
 const work = mkdtempSync(join(output, 'frames-'));
@@ -47,44 +46,38 @@ function decode(file, name, assets) {
 }
 
 async function prepare(page) {
-  // Bundle just the fixture using the project's Vue/Tailwind config. No dev
-  // server, .env, Twitch, OBS, or live avatar requests are needed.
-  const { output: files } = await build({
-    envDir: false,
-    define: {
-      'import.meta.env.VITE_DIE_TOASTEREI_BASE_URL': JSON.stringify(origin),
-    },
-    build: {
-      outDir: work,
-      copyPublicDir: false,
-      emptyOutDir: false,
-      rolldownOptions: { input: 'scripts/chat-render/index.html' },
-    },
-  });
-  const assets = new Map(files.map(file => [
-    `${origin}/${file.fileName}`,
-    {
-      path: join(work, file.fileName),
-    },
-  ]));
+  const assets = await buildFixture();
   const avatar = decode('public/toastys/raid-bot.png', 'avatar', assets);
   const emote = decode('public/emotes/bamboe1Raid.gif', 'emote', assets);
-  const font = '/fonts/GeistMono/GeistMono[wght].ttf';
-  assets.set(origin + font, { path: `public${font}` });
+  const user = { id: 'raid-bot', login: 'raidtoasty', display_name: 'RaidToasty' };
+  const raid = {
+    id: 'raid',
+    name: 'bamboe1Raid',
+    format: ['static', 'animated'],
+  };
+  assets.set(`${helix}/users?login=raidtoasty`, response(user));
+  assets.set(`${helix}/chat/color?user_id=raid-bot`, response({ color: '#62E4CD' }));
+  assets.set(`${helix}/chat/emotes?broadcaster_id=42`, response(raid));
+  for (const path of ['emotes/global', 'badges/global', 'badges?broadcaster_id=42']) {
+    assets.set(`${helix}/chat/${path}`, response());
+  }
   assets.set(`${origin}/v1/avatars/raid-bot/metadata`, {
     json: { avatarVersion: '1' },
   });
   assets.set(`${origin}/avatars/raid-bot.png?v=1`, assets.get(avatar(0)));
   assets.set('https://static-cdn.jtvnw.net/emoticons/v2/raid/default/dark/2.0', assets.get(emote(0)));
-  await page.route('**/*', (route) => {
-    const asset = assets.get(decodeURI(route.request().url()));
-    return asset
-      ? route.fulfill(asset)
-      : route.abort();
-  });
   page.on('pageerror', error => console.error(error));
-  await page.goto(`${origin}/scripts/chat-render/index.html`);
-  await page.evaluate(() => window.mountFixture());
+  await openFixture(page, assets);
+  await page.evaluate(async () => {
+    const user = await window.chat.resolveChatUser('RaidToasty');
+    const catalog = await window.chat.loadChatCatalog();
+    const text = 'Ich hab schon „GG“ in den Chat getippt bamboe1Raid und dann kommst du mit einem Lebenspunkt um die Ecke, weichst der letzten Granate aus und schaffst es noch zum Ausgang. Bitte sag mir, dass das jemand geclippt hat!';
+    const { message, warnings } = await window.chat.prepareChatMessage(user, catalog, text);
+    if (warnings.length) {
+      throw new Error(warnings.join(' '));
+    }
+    await window.mountFixture(message);
+  });
   await page.waitForFunction(() => document.querySelector('.chat-message > img')?.style.opacity === '1');
   const clip = await page.evaluate(async () => {
     const card = document.querySelector('.chat-message');
