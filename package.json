@@ -11,6 +11,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "preview": "npm run update:emote-flags && vite preview",
+    "render:chat": "node scripts/chat-render/render.mjs",
+    "test:chat": "node --test scripts/chat-render/*.test.mjs",
     "test:datasender": "node --test scripts/datasender/*.test.mjs",
     "type-check": "vue-tsc --build --force",
     "update:emote-flags": "node scripts/update-emote-flags.cjs"
@@ -45,6 +47,7 @@
     "eslint": "^9.39.4",
     "eslint-plugin-vue": "^10.13.0",
     "npm-run-all2": "^9.1.0",
+    "playwright-core": "1.64.1",
     "typescript": "^6.0.3",
     "vite": "^8.4.1",
     "vite-plugin-vue-devtools": "^8.2.1",

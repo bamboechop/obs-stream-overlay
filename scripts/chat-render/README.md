@@ -1,0 +1,153 @@
+# BMB-371 · Offline chat render proof
+
+This tests the rendering part of [BMB-370](https://linear.app/bmbchp/issue/BMB-370).
+It renders one fixed example. There is no editor, additional overlay route,
+Twitch connection, OBS dependency or new backend.
+
+## Reproduce
+
+Use the Node and npm versions in `package.json` and put recent `ffmpeg` and
+`ffprobe` binaries on PATH. The build needs APNG and GIF decoders, PNG,
+`prores_ks` with alpha and a probe that reports integer frame durations.
+From the repository root, run
+
+```sh
+npm ci
+npx playwright-core install chromium --only-shell
+npm run test:chat
+npm run render:chat
+```
+
+The install needs network access or a populated cache. Rendering runs locally.
+Close any open copy of the output before re-running. The command replaces
+`artifacts/chat-render/chat.mov` and removes its temporary PNG sequence.
+Allow several hundred MB of free space. Generated media is ignored by Git.
+
+### If VLC shows a black screen
+
+Use `chat.mov` for Resolve. On this Windows machine, VLC 3.0.21 started its
+ProRes decoder but produced no frames from that MOV, even with hardware
+decoding disabled. FFmpeg decoded all 1260 frames without errors and Resolve
+composited them successfully. Changing the dimensions or moving the MOV
+metadata to the front did not fix VLC playback.
+
+For a VLC playback copy that retains alpha, run the following from the repo root.
+
+```sh
+ffmpeg -n -i artifacts/chat-render/chat.mov -vf "scale=in_color_matrix=bt709,format=rgba" -fps_mode passthrough -c:v png -movflags +faststart artifacts/chat-render/chat-rgba.mov
+```
+
+This stores PNG frames in a second MOV. The decoded 8-bit RGBA bytes matched
+the ProRes input converted to the same pixel format across all 1260 frames.
+Timing remained 60 fps for 21 seconds. VLC's scene filter produced 21 visible
+snapshots at one-second intervals in headless playback. Only the original
+ProRes file was tested as an overlay in Resolve.
+
+## What the repository already provides
+
+- [Chat.vue](../../src/components/bottom-bar/Chat.vue) manages multiple messages,
+  offsets, notifications and expiry. [Fixture.vue](Fixture.vue) uses its slot
+  structure with the actual `ChatMessage`, `MessageHeader` and `MessageContent`
+  components. This keeps the original Geist Mono font, stroke, two translucent
+  background layers, border and avatar overhang. Entrance and fade transitions
+  are disabled to start on the settled card.
+- The avatar loader requests version metadata and preloads a PNG. The parser
+  expects Twitch character ranges and constructs CDN URLs with `tmi-utils`.
+  The fixture supplies one range and intercepts the resulting requests in
+  Playwright. Vite builds only the fixture with the existing config. Requests
+  outside the local asset map are blocked. No credentials or live data are needed.
+- [MessageContent.vue](../../src/components/bottom-bar/message-parts/MessageContent.vue)
+  measures overflow once after mounting. Its 38 px viewport shows two lines.
+  The distance includes 19 px beyond the overflow. The fixture loads Geist Mono
+  before mounting and reserves the 20 px square GIF so wrapping is stable.
+  The 68 px host matches the bottom bar. The union of the card and the 64 px
+  avatar is measured once, including its left overhang.
+
+## Reconstructing a frame
+
+1. FFmpeg decodes a single pass of each image to full composited PNGs, preserving
+   disposal and blending. Native animated `img` playback would run independently
+   of the export clock. Each image instead displays a decoded still.
+2. [timing.mjs](timing.mjs) compares output frame index / 60 with each source's
+   presentation timestamps and durations in integer time-base units. Each
+   interval includes its start and excludes its end. Each track wraps separately.
+   The last frame keeps its full duration. No delay is rounded to a fixed number
+   of output frames.
+3. Seek the paused CSS animation with the Web Animations API at `frame * 1000 / 60`
+   milliseconds. The existing keyframes supply the holds, travel and reset.
+   On this Chromium build the composited transform sometimes changed text
+   sharpness after an idle seek. Disabling `will-change` alone rounded the
+   movement to whole pixels. The fixture paints at an integral device pixel and
+   uses a two-row SVG filter for the fractional displacement computed from the
+   actual transform. This preserves the approximately 0.2 px steps here.
+4. Await image decode and capture the same transparent rectangle at 2× density.
+   Encode the numbered sequence at 60 fps with straight alpha, ProRes 4444
+   and BT.709 tags. Wall time only affects how long the job takes.
+
+## Test evidence
+
+| Track | Fixture | Expected timing at 60 fps, counting from zero |
+| --- | --- | --- |
+| Avatar | `public/toastys/raid-bot.png`, 8 APNG frames | Starts at 0, 300, 315, 405, 450, 660, 675 and 825. Restarts at 840 (14 s). |
+| Emote | `public/emotes/bamboe1Raid.gif`, 18 frames | 17 × 60 ms then 500 ms. First change at 4, final hold at 62–91, restart at 92. Five loops in 456 frames. |
+| Text | Original 20 s linear CSS animation | Holds through 300, moves until 900, holds until the reset at 1200. |
+
+The Node tests cover the source schedules, reverse seeks and invalid timing.
+The render checks repeated opening and moving frames after a four-second pause,
+compares a sequential capture to a random seek, and checks the GIF restart and
+subpixel motion. It probes the encoded stream and compares every first-frame
+alpha sample against the source PNG with a tolerance of two 8-bit levels.
+
+### Local result and Resolve check
+
+Tested on Windows with Node 24.16.0, Playwright Core 1.64.1, Chromium headless
+shell 156.0.8078.4, FFmpeg build `2026-04-09-git-d3d0b7a5ee` and **DaVinci
+Resolve Studio 20.0.1.6**. The MOV was 1346 × 136, 1260 frames, 21 seconds,
+about 221 MB. FFprobe reported ProRes 4444, 60/1 and decoded `yuva444p12le`.
+The first decoded alpha plane contained 168 distinct 8-bit values including
+0 and 255. The flat panel is about 79% opaque from the two CSS layers.
+
+Additional checks performed on this export, separate from the npm commands:
+
+1. Compare decoded frame hashes in fixed crops. The avatar changed at all the
+   listed boundaries and repeated from frame 840. All 18 GIF frames appeared
+   in the first loop. Restarts at 92, 183 and 274 confirmed that fractional
+   frame delays did not accumulate error. A text-only crop (`680:70:144:64`
+   in FFmpeg crop syntax) had one hash per hold and 601 distinct hashes from
+   frame 300 through 900 inclusive. Frame 1200 matched frame 0 in that crop.
+2. In a separate local Resolve project, set a 1920 × 1080 timeline to **60 fps**
+   before importing media. Place `public/modern/game-backgrounds/trackmania.jpg`
+   on V1 past the end of the test. Put `chat.mov` on V2 from frame 0 through
+   1259. Resolve detected **Straight** alpha and all 1260 frames. Use
+   **Center crop with no resizing** to check the native size. The centered card
+   starts at (287, 472). Check both the bright sky and the car through the
+   panel, transparent avatar margins, emote cutouts and text edges.
+3. Export PNG stills at frames 0, 3, 4, 35, 61, 62, 91, 92, 299–302, 314,
+   315, 450, 600, 824, 825, 839, 840, 900, 1199, 1200 and 1259, plus frame
+   1320 for the unobstructed background. Compare the card region with decoded
+   BT.709 RGB × alpha + background × (1 − alpha). Across the 24 samples the
+   mean absolute error was 0.34 and the maximum was 1.61 per 8-bit channel.
+   The Resolve H.264 preview also contained 1260 frames at 60 fps. Only the
+   MOV carries alpha.
+
+### Limits and recommendation
+
+- **Use unique output names for revisions.** After overwriting a MOV at the
+  same path, Resolve initially showed two stale stills even after reopening
+  the project. Replacing the source clip in the media pool fixed both.
+- This proves one local configuration with a game backdrop still. Other
+  Resolve editions, operating systems, color-management settings and browser
+  builds remain untested. ProRes is lossy. Pin the browser and FFmpeg builds
+  for repeatable comparisons. The fixture uses software rasterization.
+- Both fixtures loop forever and have delays longer than a 60 Hz interval.
+  At 60 fps a shorter source frame may fall entirely between samples. Time is
+  preserved even then. Handle finite loop counts, malformed or zero delays
+  and format-specific decoder defaults explicitly before accepting other assets.
+- Keep the Vue components and timestamp-based sampling for the next stage.
+  Make the preview and renderer share resolved assets and dimensions, await
+  fonts and images before measuring, and remeasure on edits. Replace fixture
+  request interception with explicit asset inputs. The current selectors,
+  Twitch range, viewport and checks assume this exact message. Budget for
+  decoded image memory and disk usage or stream frames into FFmpeg for longer
+  exports. Real user lookup, badge selection and raw-text emote recognition
+  belong to the subsequent issues.
