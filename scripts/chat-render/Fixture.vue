@@ -5,7 +5,9 @@
         :available-badges="message.availableBadges"
         :color="message.color"
         :display-name="message.displayName"
-        msg-type="chat" />
+        msg-type="chat"
+        :user-badges="message.userBadges"
+        :user-name="message.userName" />
     </template>
     <template #content>
       <MessageContent
@@ -22,24 +24,9 @@ import ChatMessage from '@/components/bottom-bar/ChatMessage.vue';
 import MessageContent from '@/components/bottom-bar/message-parts/MessageContent.vue';
 import MessageHeader from '@/components/bottom-bar/message-parts/MessageHeader.vue';
 
-const emote = 'bamboe1Raid';
-const text = `Ich hab schon „GG“ in den Chat getippt ${emote} und dann kommst du mit einem Lebenspunkt um die Ecke, weichst der letzten Granate aus und schaffst es noch zum Ausgang. Bitte sag mir, dass das jemand geclippt hat!`;
-const start = text.indexOf(emote);
-const message = {
-  availableBadges: {},
-  channel: 'bamboechop',
-  color: '#62E4CD',
-  displayName: 'RaidToasty',
-  emotes: {
-    raid: [`${start}-${start + emote.length - 1}`],
-  },
-  msgType: 'chat',
-  show: true,
-  text,
-  userId: 'raid-bot',
-  userImage: '',
-  viewerCount: 0,
-};
+defineProps({
+  message: { type: Object, required: true },
+});
 </script>
 
 <style>

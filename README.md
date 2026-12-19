@@ -3,8 +3,9 @@
 ## Offline chat render proof
 
 `npm run render:chat` renders one fixed chat message to a transparent 60 fps
-ProRes 4444 MOV. See [BMB-371 setup, evidence and limitations](scripts/chat-render/README.md)
-for the Chromium and FFmpeg prerequisites and the Resolve composite test.
+ProRes 4444 MOV. See the [chat rendering notes](scripts/chat-render/README.md)
+for BMB-372 message preparation, the Chromium and FFmpeg prerequisites and
+the BMB-371 Resolve composite test.
 
 ## Webcam aspect ratio
 

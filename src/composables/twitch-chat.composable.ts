@@ -14,21 +14,21 @@ import type {
 import type { Ref } from 'vue';
 import type {
   IAction,
+  IBadge,
   IChat,
   IRaid,
   IResub,
   ISubGift,
   ISubscription,
-  ITwitchBadgeResponse,
 } from '@/common/interfaces/index.interface';
 import { storeToRefs } from 'pinia';
 import {
   client as tmiClient,
 } from 'tmi.js';
 import { onBeforeUnmount, ref } from 'vue';
-import { getUserIdByUserName, getUserImageByUserId, getUserNameByUserId, parseChannelName, parsePlan } from '@/common/helpers/twitch-message.helper';
+import { getChatBadges, getUserIdByUserName, getUserImageByUserId, getUserNameByUserId, parseChannelName, parsePlan } from '@/common/helpers/twitch-message.helper';
 import { useSearchParamsComposable } from '@/composables/search-params.composable';
-import { ensureAuthForRoute, twitchRequest } from '@/services/twitch-auth.service';
+import { ensureAuthForRoute } from '@/services/twitch-auth.service';
 import { useTwitchStore } from '@/stores/twitch.store';
 
 export const broadcasterInfo = {
@@ -43,82 +43,31 @@ let validateTokenInterval: number | null = null;
 async function setUpBadges(
   streamTogetherChannelIds: Ref<{ [channel: string]: string }>,
   streamTogetherChannels: Ref<string[]>,
-): Promise<Record<string, { description: string; id: string; imageUrl: string; title: string }[]>> {
-  const badgePromises = [
-    twitchRequest<ITwitchBadgeResponse>(`https://api.twitch.tv/helix/chat/badges?broadcaster_id=${broadcasterInfo.id}`, {
-      method: 'GET',
-    }, 10),
-    twitchRequest<ITwitchBadgeResponse>('https://api.twitch.tv/helix/chat/badges/global', {
-      method: 'GET',
-    }, 10),
+): Promise<Record<string, IBadge[]>> {
+  const sources = [
+    getChatBadges(),
+    getChatBadges(broadcasterInfo.id),
+    ...Object.values(streamTogetherChannelIds.value).map(id => getChatBadges(id)),
   ];
-
-  if (Object.keys(streamTogetherChannelIds.value).length > 0) {
-    for (const channelId of Object.values(streamTogetherChannelIds.value)) {
-      badgePromises.push(twitchRequest<ITwitchBadgeResponse>(`https://api.twitch.tv/helix/chat/badges?broadcaster_id=${channelId}`, {
-        method: 'GET',
-      }, 10));
-    }
-  }
-
-  // Use Promise.allSettled to handle cross-instance cache hits gracefully
-  const results = await Promise.allSettled(badgePromises);
-
-  // Extract results, providing empty data for failed requests
-  const chatBadgesResponse = results[0].status === 'fulfilled'
-    ? results[0].value
-    : { data: [] } as ITwitchBadgeResponse;
-
-  const globalChatBadgesResponse = results[1].status === 'fulfilled'
-    ? results[1].value
-    : { data: [] } as ITwitchBadgeResponse;
-
-  const channelChatBadgesResponses = results.slice(2).map(result =>
-    result.status === 'fulfilled'
-      ? result.value
-      : { data: [] } as ITwitchBadgeResponse,
-  );
-
-  const availableBadges: Record<string, { description: string; id: string; imageUrl: string; title: string }[]> = {};
-
-  // Process global badges
-  for (const set of globalChatBadgesResponse.data) {
-    availableBadges[set.set_id] = set.versions.map(version => ({
-      description: version.description,
-      id: version.id,
-      imageUrl: version.image_url_1x,
-      title: version.title,
-    }));
-  }
-
-  // Process broadcaster badges - these override global badges
-  for (const set of chatBadgesResponse.data) {
-    availableBadges[set.set_id] = set.versions.map(version => ({
-      description: version.description,
-      id: version.id,
-      imageUrl: version.image_url_1x,
-      title: version.title,
-    }));
-  }
-
-  // Process other channels' badges with channel prefix to keep them distinct
-  for (let i = 0; i < channelChatBadgesResponses.length; i++) {
-    const channelId = streamTogetherChannels.value[i];
-    for (const set of channelChatBadgesResponses[i].data) {
-      const key = `${channelId}_${set.set_id}`;
-      availableBadges[key] = set.versions.map(version => ({
-        description: version.description,
-        id: version.id,
-        imageUrl: version.image_url_1x,
-        title: version.title,
-      }));
+  const results = await Promise.allSettled(sources);
+  const availableBadges: Record<string, IBadge[]> = {};
+  // Live chat lets the broadcaster override global sets. Shared chats keep
+  // their existing channel prefixes. Manual composition keeps every source.
+  for (const [index, result] of results.entries()) {
+    if (result.status === 'fulfilled') {
+      const prefix = index < 2
+        ? ''
+        : `${streamTogetherChannels.value[index - 2]}_`;
+      for (const [setId, versions] of Object.entries(result.value)) {
+        availableBadges[prefix + setId] = versions;
+      }
     }
   }
   return availableBadges;
 }
 
 async function setUpTwitchChatClient(
-  availableBadges: Record<string, { description: string; id: string; imageUrl: string; title: string }[]>,
+  availableBadges: Record<string, IBadge[]>,
   debug: boolean,
   loadProfilePicture: boolean,
   userImageRef: Ref<string>,
@@ -512,9 +461,9 @@ async function initTwitch(
 }
 
 async function initChat(
-  setUpBadgesFn: (streamTogetherChannelIds: Ref<{ [channel: string]: string }>, streamTogetherChannels: Ref<string[]>) => Promise<Record<string, { description: string; id: string; imageUrl: string; title: string }[]>>,
+  setUpBadgesFn: (streamTogetherChannelIds: Ref<{ [channel: string]: string }>, streamTogetherChannels: Ref<string[]>) => Promise<Record<string, IBadge[]>>,
   setUpTwitchChatClientFn: (
-    availableBadges: Record<string, { description: string; id: string; imageUrl: string; title: string }[]>,
+    availableBadges: Record<string, IBadge[]>,
     debug: boolean,
     loadProfilePicture: boolean,
     userImageRef: Ref<string>,

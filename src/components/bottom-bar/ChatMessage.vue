@@ -9,8 +9,8 @@
       alt=""
       class="bottom-0 left-[-16px] absolute aspect-square h-16 w-16 transition-opacity duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1.0)]"
       :class="{ invert: isHighlightedMessage }"
-      :src="userImage"
-      :style="{ opacity: imageLoaded ? 1 : 0 }"
+      :src="userImage || undefined"
+      :style="{ opacity: userImage ? 1 : 0 }"
       @error="handleUserImageError" />
     <div
       class="pl-[52px] pr-1 w-full"
@@ -29,17 +29,16 @@
 <script lang="ts" setup>
 import type { IAction, IChat } from '@/common/interfaces/index.interface';
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { getVersionedToastereiAvatarUrl, preloadImage } from '@/common/helpers/common.helper';
+import { preloadImage, resolveToastyAvatar } from '@/common/helpers/common.helper';
 import { hexToRgb, parseMessage } from '@/common/helpers/twitch-message.helper';
 
-const props = defineProps<(IAction | IChat) & { messageIndex?: number; messageOffset?: number }>();
+const props = defineProps<(IAction | IChat) & { avatarUrl?: string | null; messageIndex?: number; messageOffset?: number }>();
 
 const TOASTEREI_BASE_URL = import.meta.env.VITE_DIE_TOASTEREI_BASE_URL;
 
 const messageParts = ref<Record<string, string | undefined>[]>([]);
 const mounted = ref(false);
-const userImage = ref<string>('');
-const imageLoaded = ref(false);
+const userImage = ref(props.avatarUrl ?? null);
 
 const defaultAvatarUrl = `${TOASTEREI_BASE_URL}/avatars/default.png`;
 
@@ -83,9 +82,11 @@ const transformStyle = computed(() => {
 });
 
 function handleUserImageError() {
-  // Safety net: if image fails to load in template (shouldn't happen after preload, but edge cases exist)
+  if (props.avatarUrl !== undefined || userImage.value === defaultAvatarUrl) {
+    userImage.value = null;
+    return;
+  }
   userImage.value = defaultAvatarUrl;
-  imageLoaded.value = true; // Show default image immediately on error
 }
 
 onMounted(async () => {
@@ -94,26 +95,13 @@ onMounted(async () => {
     messageParts.value = parseMessage(props.emotes, props.text, 'dark', isGigantifiedEmoteMessage ? '3.0' : '2.0');
   }
 
-  // Start preload in parallel (don't await) - animation will start immediately
-  (async () => {
-    try {
-      userImage.value = await getVersionedToastereiAvatarUrl(TOASTEREI_BASE_URL, props.userId) ?? defaultAvatarUrl;
-      await preloadImage(userImage.value);
-      // Image is ready, fade it in
-      imageLoaded.value = true;
-    } catch {
-      // If avatar fails to load, fall back to default and preload it
-      try {
-        await preloadImage(defaultAvatarUrl);
-        userImage.value = defaultAvatarUrl;
-        imageLoaded.value = true;
-      } catch {
-        // If default also fails, set it anyway and show it
-        userImage.value = defaultAvatarUrl;
-        imageLoaded.value = true;
-      }
-    }
-  })();
+  // A prepared message already resolved the avatar (including a missing one).
+  // Live chat still preloads in parallel with its entrance transition.
+  if (props.avatarUrl === undefined) {
+    resolveToastyAvatar(TOASTEREI_BASE_URL, props.userId).then((url) => {
+      userImage.value = url;
+    });
+  }
 
   // Preload gigantified emote if applicable (also in parallel)
   if (isGigantifiedEmoteMessage && messageParts.value.at(-1)?.type === 'emote') {

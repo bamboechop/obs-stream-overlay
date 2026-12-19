@@ -1,28 +1,57 @@
 import type { Badges, SubMethod } from 'tmi.js';
+import type { IBadge, ITwitchBadgeResponse } from '@/common/interfaces/index.interface';
 import { getEmoteAsUrl, parseEmotesInMessage } from 'tmi-utils';
 import { twitchRequest } from '@/services/twitch-auth.service';
 import { STREAM_TOGETHER_COLORS } from '../constants/stream-together-colors.constant';
 
+export const DEFAULT_CHAT_COLOR = '#007896';
+
 interface TwitchUsersResponse {
   data: Array<{
     id: string;
+    login: string;
     display_name: string;
     profile_image_url: string;
   }>;
 }
 
+export async function getUserByLogin(username: string) {
+  const login = username.trim().toLowerCase();
+  if (!login) {
+    return undefined;
+  }
+  const response = await twitchRequest<TwitchUsersResponse>(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(login)}`, {
+    method: 'GET',
+  }, 10);
+  return response?.data?.[0];
+}
+
 export async function getUserIdByUserName(username: string): Promise<string | undefined> {
   try {
-    const data = await twitchRequest<TwitchUsersResponse>(`https://api.twitch.tv/helix/users?login=${username}`, {
-      method: 'GET',
-    }, 10);
-    return data?.data?.[0]?.id;
+    return (await getUserByLogin(username))?.id;
   } catch (error) {
     if (error instanceof Error && error.message === 'REQUEST_RECENTLY_MADE_BY_OTHER_INSTANCE') {
       return undefined;
     }
     throw error;
   }
+}
+
+export async function getChatBadges(broadcasterId?: string): Promise<Record<string, IBadge[]>> {
+  const endpoint = broadcasterId
+    ? `badges?broadcaster_id=${encodeURIComponent(broadcasterId)}`
+    : 'badges/global';
+  const { data } = await twitchRequest<ITwitchBadgeResponse>(`https://api.twitch.tv/helix/chat/${endpoint}`, { method: 'GET' });
+  const badges: Record<string, IBadge[]> = {};
+  for (const set of data) {
+    badges[set.set_id] = set.versions.map(version => ({
+      description: version.description,
+      id: version.id,
+      imageUrl: version.image_url_1x,
+      title: version.title,
+    }));
+  }
+  return badges;
 }
 
 export async function getUserNameByUserId(userId: string): Promise<string | undefined> {
@@ -65,13 +94,19 @@ export async function getUserImageByUserId(userId: string): Promise<string> {
   return userImage ?? 'https://picsum.photos/40';
 }
 
+export function getChatEmoteUrl(id: string, theme: 'dark' | 'light' = 'dark', scale: '1.0' | '2.0' | '3.0' = '2.0') {
+  return getEmoteAsUrl(id, theme, scale);
+}
+
 export function parseMessage(emotes: { [emoteid: string]: string[] } | undefined, text: string, theme: 'dark' | 'light' = 'dark', scale: '1.0' | '2.0' | '3.0' = '1.0') {
   const messageParts: Record<string, string | undefined>[] = [];
   for (const messagePart of parseEmotesInMessage(emotes as Record<string, string[]>, text)) {
     messageParts.push({
       raw: messagePart.raw,
       type: messagePart.type,
-      value: messagePart.type === 'emote' ? getEmoteAsUrl(messagePart.value, theme, scale) : messagePart.value,
+      value: messagePart.type === 'emote'
+        ? getChatEmoteUrl(messagePart.value, theme, scale)
+        : messagePart.value,
     });
   }
   return messageParts;
@@ -79,9 +114,9 @@ export function parseMessage(emotes: { [emoteid: string]: string[] } | undefined
 
 export function parseUserBadges(
   userBadges: Badges,
-  availableBadges: Record<string, { description: string; id: string; imageUrl: string; title: string }[]>,
-): { description: string; id: string; imageUrl: string; title: string }[] {
-  const badges: { description: string; id: string; imageUrl: string; title: string }[] = [];
+  availableBadges: Record<string, IBadge[]>,
+): IBadge[] {
+  const badges: IBadge[] = [];
   for (const [key, value] of Object.entries(userBadges)) {
     // Defensive check: skip if badge type doesn't exist in availableBadges
     if (!availableBadges[key]) {
