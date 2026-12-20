@@ -64,6 +64,8 @@
           <ChatPreview
             :aria-busy="preparing"
             :duration="Number(duration)"
+            :emote-assets="prepared?.emoteAssets"
+            :export-scale
             :max-width="validWidth ? Number(width) : defaultWidth"
             :message="validWidth ? prepared?.message : undefined"
             :revision
@@ -97,7 +99,7 @@
               </h2>
               <span class="font-geist-mono text-xs text-zinc-400">60 FPS · Alpha</span>
             </div>
-            <div class="grid gap-4 text-sm font-medium sm:grid-cols-[2fr_1fr]">
+            <div class="grid gap-4 text-sm font-medium sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
               <div class="grid gap-2">
                 <label for="width">Maximum width (px)</label>
                 <div class="flex items-center gap-3">
@@ -135,7 +137,24 @@
                   v-if="!validDuration"
                   class="text-xs text-amber-300">Enter 1–300 whole seconds.</span>
               </label>
+              <label class="grid content-start gap-2">
+                Export scale
+                <select
+                  v-model.number="exportScale"
+                  class="field">
+                  <option
+                    v-for="factor in 4"
+                    :key="factor"
+                    :value="factor">
+                    {{ factor }}×
+                  </option>
+                </select>
+              </label>
             </div>
+            <p class="-mt-2 text-xs text-zinc-400">
+              Width controls wrapping. Export scale sharpens text without changing layout.
+              <span v-if="exportScale > 1">{{ exportScale ** 2 }}× the pixels per frame means larger files and slower renders.</span>
+            </p>
             <RenderControls
               :config
               :preparing />
@@ -178,12 +197,14 @@ const maxWidth = 1920;
 const widthHint = `Enter a whole width from ${minWidth} to ${maxWidth} px.`;
 const width = ref<number | ''>(defaultWidth);
 const duration = ref<number | ''>(20);
+const exportScale = ref(1);
 const validWidth = computed(() => Number.isInteger(width.value) && Number(width.value) >= minWidth && Number(width.value) <= maxWidth);
 const validDuration = computed(() => Number.isInteger(duration.value) && Number(duration.value) > 0 && Number(duration.value) <= 300);
 const config = computed(() => !preparing.value && prepared.value && validWidth.value && validDuration.value
   ? {
       ...prepared.value,
       maxWidth: Number(width.value),
+      exportScale: exportScale.value,
       durationSeconds: Number(duration.value),
       fps: 60,
     }

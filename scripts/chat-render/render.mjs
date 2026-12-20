@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { helix, origin, response } from './fixture.mjs';
+import { emote, emoteResponse } from './mock-assets.mjs';
 import { renderMovie } from './movie.mjs';
 import { fps } from './timing.mjs';
 
@@ -19,7 +20,7 @@ const images = new Map([
   ],
   [
     `${helix}/chat/emotes?broadcaster_id=42`,
-    response({
+    emoteResponse({
       id: 'raid',
       name: 'bamboe1Raid',
       format: ['static', 'animated'],
@@ -36,7 +37,7 @@ const images = new Map([
     { path: 'public/toastys/raid-bot.png' },
   ],
   [
-    'https://static-cdn.jtvnw.net/emoticons/v2/raid/default/dark/2.0',
+    emote('raid'),
     { path: 'public/emotes/bamboe1Raid.gif' },
   ],
 ]);

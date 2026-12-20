@@ -1,14 +1,29 @@
 import { helix, origin, response } from './fixture.mjs';
 
 export const avatar = `${origin}/avatars/123.png?v=7`;
-export const emote = id => `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/2.0`;
+export function emote(id) {
+  return `https://static-cdn.jtvnw.net/emoticons/v2/${id}/${['raid', 'clap'].includes(id)
+    ? 'animated'
+    : 'static'}/dark/3.0`;
+}
+
+export function emoteResponse(...items) {
+  const result = response(...items.map(item => ({
+    scale: ['1.0', '3.0', '2.0'],
+    theme_mode: ['light', 'dark'],
+    ...item,
+  })));
+  result.json.template = 'https://static-cdn.jtvnw.net/emoticons/v2/{{id}}/{{format}}/{{theme_mode}}/{{scale}}';
+  return result;
+}
 
 export function badge(id, name) {
   return {
     id,
     title: name,
     description: `${name} supporter`,
-    image_url_1x: `https://static-cdn.jtvnw.net/badges/v1/${name}.png`,
+    image_url_1x: `https://static-cdn.jtvnw.net/badges/v1/${name}/1`,
+    image_url_4x: `https://static-cdn.jtvnw.net/badges/v1/${name}/3`,
   };
 }
 
@@ -34,9 +49,9 @@ export function mockAssets(fixture) {
     ],
   }));
   for (const name of ['Silver', 'Gold', 'Bread']) {
-    assets.set(`https://static-cdn.jtvnw.net/badges/v1/${name}.png`, { path: 'public/emotes/bamboe1Butter.png' });
+    assets.set(badge('1', name).image_url_4x, { path: 'public/emotes/bamboe1Butter.png' });
   }
-  assets.set(`${helix}/chat/emotes/global`, response(
+  assets.set(`${helix}/chat/emotes/global`, emoteResponse(
     {
       id: '25',
       name: 'LUL',
@@ -48,7 +63,7 @@ export function mockAssets(fixture) {
       format: ['static'],
     },
   ));
-  assets.set(`${helix}/chat/emotes?broadcaster_id=42`, response(
+  assets.set(`${helix}/chat/emotes?broadcaster_id=42`, emoteResponse(
     {
       id: 'derp',
       name: 'bamboe1Derp',

@@ -47,7 +47,7 @@ async function decodeTrack(url, images, budget) {
 }
 
 export async function prepareCapture({ message, maxWidth, emoteAssets }) {
-  await window.mountFixture(message, maxWidth);
+  await window.mountFixture(message, maxWidth, emoteAssets);
   const card = document.querySelector('.chat-message');
   const groups = new Map();
   for (const image of card.querySelectorAll('img[src]')) {
@@ -68,6 +68,9 @@ export async function prepareCapture({ message, maxWidth, emoteAssets }) {
     try {
       await Promise.all(images.map(image => image.decode()));
       const track = await decodeTrack(url, images, budget);
+      if (!track && emoteAssets.some(asset => asset.url === url && asset.animated)) {
+        throw new Error('Expected an animated emote but received a still image.');
+      }
       if (track) {
         tracks.push(track);
       }

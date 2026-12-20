@@ -20,12 +20,12 @@
 
       window.chat = chat;
       window.prepareCapture = prepareCapture;
-      window.mountFixture = async (message, maxWidth = 673) => {
+      window.mountFixture = async (message, maxWidth = 673, emoteAssets = []) => {
         const fonts = await document.fonts.load('900 16px "Geist Mono"');
         if (!fonts.length) {
           throw new Error('Missing Geist Mono');
         }
-        createApp(Fixture, { message, maxWidth }).mount('#fixture');
+        createApp(Fixture, { message, maxWidth, emoteAssets }).mount('#fixture');
         await nextTick();
         await nextTick();
       };

@@ -4,7 +4,7 @@ The [BMB-370](https://linear.app/bmbchp/issue/BMB-370) editor and the fixed
 offline example use the same [message presentation](../../src/components/chat-editor/PreparedMessage.vue)
 and [renderer](movie.mjs).
 
-## BMB-374 · Exporting a video
+## Exporting a video
 
 Install the prerequisites under **Reproduce**, run `npm run dev` and open
 `http://localhost:5173/chat-editor`. Rendering also works with a local
@@ -27,10 +27,41 @@ the render server are required.
    in Clip Attributes and use **Center crop with no resizing** for native
    size. Position and scale with the Inspector.
 
-The maximum width includes the avatar. One CSS pixel in the unscaled preview
-maps to one video pixel. The 60 fps ProRes 4444 MOV contains only the settled
+The 60 fps ProRes 4444 MOV contains only the settled
 card. Durations are 1–300 whole seconds. A full scroll takes 15 seconds
 including the initial hold. Shorter clips end at the requested time.
+
+### BMB-375 · Choosing a resolution
+
+**Maximum width** includes the avatar and controls wrapping and scrolling.
+Short messages shrink to fit. **Export scale** sets the number of video
+pixels per CSS pixel along each axis. The preview reports the measured card
+and MOV dimensions even when it shrinks to fit the editor.
+
+| Scale | MOV for a 480 × 68 card | Pixels per frame vs. 1× | Resolve Zoom for original size¹ |
+| --- | --- | --- | --- |
+| 1× (default) | 480 × 68 | 1× | 1.0 |
+| 2× | 960 × 136 | 4× | 0.5 |
+| 3× | 1440 × 204 | 9× | 0.3333 |
+| 4× | 1920 × 272 | 16× | 0.25 |
+
+¹ With **Center crop with no resizing**. Choose 2× for extra detail when
+enlarging or downsampling. Higher scales take longer and need more temporary
+and download space. The 16-second example used 55 MiB at 1× and 134 MiB at
+2×. Actual sizes depend on content. The renderer caps each frame at
+8,294,400 pixels and streams the PNGs directly into FFmpeg.
+
+Chromium paints the same rounded CSS bounds at the selected device density.
+The FFmpeg filter converts color without resizing. No padding is required
+for odd widths. The editor uses the largest badge variant (normally 72 × 72)
+and the largest supported emote scale (up to 112 × 112 at `3.0`) even at 1×.
+The [Helix template](https://dev.twitch.tv/docs/api/reference/chat) selects
+animated emotes when available. Export fails if one decodes to a still.
+Toasty avatars use the original 2048 × 2048 PNG or APNG. Animated frames
+retain their source resolution. Smaller source files limit image detail
+even when text and CSS edges remain sharp.
+
+### Local render limits
 
 The [local Vite middleware](plugin.mjs) accepts same-origin JSON from loopback
 clients. The [asset loader](assets.mjs) limits downloads to the configured
@@ -47,8 +78,19 @@ and avatar service separately when changing environments.
 `npm run test:export` opens the editor with mocked Helix and avatar responses.
 It selects two badges, types `LUL`, `bamboe1Derp`, repeated Raid and Clap GIFs
 and enough text to scroll. It checks a failed image request and retry,
-downloads two independently rendered files and compares all decoded RGBA
-frames. The first download stays in `artifacts/chat-render/` for review.
+downloads two independently rendered 1× files and compares all decoded RGBA
+frames. A third download checks 2× rendering. The test checks GIF motion,
+looping, the first APNG transition and the start of scrolling at both scales.
+One file per scale stays in `artifacts/chat-render/` for review.
+
+For BMB-375, Resolve Studio 20.0.1.6 imported the 480 × 68 and 960 × 136
+downloads as 960-frame, 60 fps ProRes 4444 clips with Straight alpha.
+On a 60 fps timeline over the Trackmania still, the native 2× text and
+borders were sharper than 1× at Zoom 2.0. The 2× clip at Zoom 0.5 restored
+the original size. Comparing ten native 2× Resolve stills to a straight-alpha
+blend of decoded BT.709 RGB over the background gave a mean absolute error
+of 0.27 per 8-bit channel. Short 3× (1443 × 204) and 4× (7680 × 272) samples
+also imported with Straight alpha and composited at reciprocal zoom.
 
 On Windows with Resolve Studio 20.0.1.6 the 480 × 68 download imported as
 Apple ProRes 4444, Straight alpha, 960 frames at 60 fps for 16 seconds.
@@ -81,7 +123,7 @@ if prompted. The editor runs without OBS or FFmpeg.
    text only. APNG and GIF playback uses the browser clock. The transparency
    grid, gameplay still and custom background color only affect the preview.
 5. **Save render config** downloads `chat-<login>.json` with the prepared
-   `message`, `emoteAssets`, `warnings`, `maxWidth`, `durationSeconds` and
+   `message`, `emoteAssets`, `warnings`, `maxWidth`, `exportScale`, `durationSeconds` and
    `fps` (60). This includes public asset URLs and no Twitch credentials.
    This is optional. **Render video** uses the current editor configuration.
 
@@ -115,7 +157,7 @@ if (user) {
   codes win name collisions. Unicode code point offsets feed the same
   `tmi-utils` parser as live chat. For example, `LUL` matches in
   `😂 haha wie lustig LUL`, while `LULZ` and `/LUL` stay literal.
-- Each preparation returns a JSON-safe snapshot. Supply `message` to the
+- Each preparation returns a JSON-safe snapshot. Supply `message` and `emoteAssets` to the
   existing components as in [Fixture.vue](Fixture.vue). Remount for each
   snapshot because these components parse and measure on mount. The exporter
   can use `message.avatarUrl`, the selected `message.availableBadges` and
@@ -129,7 +171,9 @@ if (user) {
 The browser tests and render command use intercepted Helix and avatar
 responses, a dummy token in an isolated browser context and local image
 files. They exercise the real Vue components and request path offline.
-Authenticated Twitch access and production CDN availability remain unverified.
+In a separate live editor check, both authenticated Twitch emote requests
+returned HTTP 200 after the cache expired and `LUL` appeared in the preview.
+The automated MOV tests use local assets.
 
 ## Reproduce
 
