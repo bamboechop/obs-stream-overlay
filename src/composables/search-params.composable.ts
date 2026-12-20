@@ -28,7 +28,9 @@ export function useSearchParamsComposable() {
     }
     // If the value is already a decimal (less than or exactly 1), use it directly
     // Otherwise, treat it as a percentage and divide by 100
-    const normalizedValue = value <= 1 ? value : value / 100;
+    const normalizedValue = value <= 1
+      ? value
+      : value / 100;
     // make sure volume value is between 0 and 1
     return Math.min(Math.max(normalizedValue, 0), 1);
   });
@@ -39,12 +41,16 @@ export function useSearchParamsComposable() {
       return 0;
     }
     const value = Number.parseInt(param, 10);
-    return Number.isNaN(value) ? 0 : value;
+    return Number.isNaN(value)
+      ? 0
+      : value;
   });
 
   return {
     active: searchParams.active === 'true',
-    chatVisibleTimeoutInSeconds: searchParams['chat-visible-timeout'] ? Number.parseInt(searchParams['chat-visible-timeout'], 10) : 10,
+    chatVisibleTimeoutInSeconds: searchParams['chat-visible-timeout']
+      ? Number.parseInt(searchParams['chat-visible-timeout'], 10)
+      : 10,
     debug: searchParams.debug === 'true',
     gigantifiedEmoteVolume,
     hideAlbumArt: searchParams.ciderHideAlbumArt === 'true',
@@ -52,7 +58,7 @@ export function useSearchParamsComposable() {
     mode: searchParams.mode,
     musicPlayerDuration,
     title: searchParams.title,
-    url: searchParams.url,
+    url: computed(() => searchParams.url),
     webcamAspectRatio: searchParams['webcam-aspect-ratio'] ?? '16/9',
     webcamSize: searchParams['webcam-size'],
   };
