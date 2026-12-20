@@ -2,6 +2,7 @@ import type { TProgramId } from '@/common/types/index.type';
 import OBSWebSocket from 'obs-websocket-js';
 import { storeToRefs } from 'pinia';
 import { onBeforeUnmount } from 'vue';
+import { syncObsStartup } from '@/services/obs-startup.service';
 import { RequestCache } from '@/services/request-cache.service';
 import { useApplicationStore } from '@/stores/application.store';
 import { useStreamStatusStore } from '@/stores/stream-status.store';
@@ -64,7 +65,13 @@ export async function useObsComposable() {
   const { getAdSchedule, resetAdState } = twitchStore;
 
   const obs = new OBSWebSocket();
+  const lifecycle = new AbortController();
+  let adTimer: number | undefined;
   await obs.connect(import.meta.env.VITE_OBS_WEBSOCKET_URL, import.meta.env.VITE_OBS_WEBSOCKET_PASSWORD);
+  if (lifecycle.signal.aborted) {
+    await obs.disconnect();
+    return;
+  }
 
   function dedupeByLastOccurrence(ids: TProgramId[]): TProgramId[] {
     const seen = new Set<TProgramId>();
@@ -97,7 +104,9 @@ export async function useObsComposable() {
 
     for (const item of sceneItemList.sceneItems) {
       const mapping = sceneMapping[item.sceneItemId as number]
-        ?? (typeof item.sourceName === 'string' ? sceneSourceNameMapping.get(item.sourceName) : undefined);
+        ?? (typeof item.sourceName === 'string'
+          ? sceneSourceNameMapping.get(item.sourceName)
+          : undefined);
       if (mapping) {
         // If sourceName is specified in the mapping, verify it matches
         if (!mapping.sourceName || mapping.sourceName === item.sourceName) {
@@ -110,13 +119,22 @@ export async function useObsComposable() {
     return dedupeByLastOccurrence(visibleIdsInSceneOrder);
   }
 
+  let sceneRevision = 0;
+  async function syncScene() {
+    if (lifecycle.signal.aborted) {
+      return;
+    }
+    const revision = ++sceneRevision;
+    const visibleIds = await getSceneItems();
+    if (revision === sceneRevision && !lifecycle.signal.aborted) {
+      applyVisibilityFromScene(visibleIds);
+    }
+  }
+
   // handle scene switches
   obs.on('CurrentProgramSceneChanged', async (event) => {
     // wait for 100ms before updating the visibility, otherwise the active window isn't getting highlighted when switching scenes
-    window.setTimeout(async () => {
-      const latestVisibleIdsInSceneOrder = await getSceneItems();
-      applyVisibilityFromScene(latestVisibleIdsInSceneOrder);
-    }, 100);
+    window.setTimeout(syncScene, 100);
     if (live.value && event.sceneUuid === '7bb22505-8353-471d-9e9a-de3cbdc4e1aa') { // Ende scene
       try {
         await RequestCache.request(`${import.meta.env.VITE_BAMBBOT_API_URL}/twitch/share-next-planned-stream`, {
@@ -132,40 +150,31 @@ export async function useObsComposable() {
   });
 
   // handle source visibility changes
-  obs.on('SceneItemEnableStateChanged', async () => {
-    const visibleIdsInSceneOrder = await getSceneItems();
-    applyVisibilityFromScene(visibleIdsInSceneOrder);
-  });
+  obs.on('SceneItemEnableStateChanged', syncScene);
 
-  /**
-   * Handles stream state changes (going live / offline).
-   * @param {object} event - The event object.
-   * @param {boolean} event.outputActive - Indicates if the output is active.
-   * @param {string} event.outputState - The state of the output.
-   * Possible values: OBS_WEBSOCKET_OUTPUT_STARTING, OBS_WEBSOCKET_OUTPUT_STARTED, OBS_WEBSOCKET_OUTPUT_STOPPING, OBS_WEBSOCKET_OUTPUT_STOPPED.
-   */
-  obs.on('StreamStateChanged', async (event) => {
-    live.value = event.outputActive;
-    if (live.value) {
-      // Wait 15 seconds for Twitch to update ad schedule after going live
-      // This should catch pre-roll ads that happen immediately
-      window.setTimeout(async () => {
-        await getAdSchedule();
-      }, 15 * 1000);
+  function setStreamActive(active: boolean) {
+    if (live.value === active) {
+      return;
+    }
+    live.value = active;
+    window.clearTimeout(adTimer);
+    if (active) {
+      // Give Twitch time to update its schedule after pre-roll ads.
+      adTimer = window.setTimeout(getAdSchedule, 15_000);
     } else {
       // Reset ad state when stream goes offline
       resetAdState();
     }
-  });
+  }
 
   async function disconnectWebSocketConnection() {
+    lifecycle.abort();
+    window.clearTimeout(adTimer);
+    window.removeEventListener('beforeunload', disconnectWebSocketConnection);
     await obs.disconnect();
   }
 
-  window.addEventListener('beforeunload', async () => {
-    await disconnectWebSocketConnection();
-  });
+  window.addEventListener('beforeunload', disconnectWebSocketConnection);
 
-  const visibleIdsInSceneOrder = await getSceneItems();
-  applyVisibilityFromScene(visibleIdsInSceneOrder);
+  await syncObsStartup(obs, syncScene, setStreamActive, lifecycle.signal);
 }
