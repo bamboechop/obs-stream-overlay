@@ -1,12 +1,12 @@
 <template>
   <ul
     ref="listRef"
-    class="flex flex-row items-end gap-2.5 list-none m-0 p-0 will-change-transform transition-opacity duration-500 ease-in-out"
+    class="flex w-max shrink-0 flex-row items-end gap-2.5 list-none m-0 p-0 will-change-transform transition-opacity duration-500 ease-in-out"
     :class="[intermissionVideoPlaying ? 'opacity-0' : 'opacity-100']">
     <li
       v-for="(emote, index) in [...EMOTES, ...EMOTES, ...EMOTES]"
       :key="`${emote.name}-${index}`"
-      class="flex flex-col shrink-0 max-w-32 relative">
+      class="flex flex-col shrink-0 w-32 relative">
       <img
         :alt="emote.name"
         class="aspect-square w-full shrink-0"
@@ -67,9 +67,11 @@ const emoteNameRefs = ref<Array<HTMLElement | null>>([]);
 const marqueeDistances = ref<Record<number, number>>({});
 
 let animationId: number;
-let translateX = 0;
+let resizeObserver: ResizeObserver;
+let previousTime: number | undefined;
+let offset = 0;
 let contentWidth = 0;
-const speed = 1;
+const pixelsPerSecond = 60;
 
 function setNameRef(el: HTMLElement | null, index: number) {
   emoteNameRefs.value[index] = el;
@@ -109,39 +111,40 @@ function getMarqueeStyle(index: number) {
   };
 }
 
-function animate() {
-  if (!listRef.value) {
+function measureLoop() {
+  const children = listRef.value?.children;
+  const first = children?.[0];
+  const next = children?.[EMOTES.length];
+  if (!first || !next) {
     return;
   }
 
-  translateX -= speed;
-
-  // Calculate the width of one complete set of emotes
-  if (contentWidth === 0) {
-    const children = listRef.value.children;
-    const singleSetLength = EMOTES.length;
-    let width = 0;
-
-    for (let i = 0; i < singleSetLength; i++) {
-      const child = children[i] as HTMLElement;
-      if (child) {
-        width += child.offsetWidth + 10; // 10px gap
-      }
+  // Measure between copies so the trailing gap and fractional widths are included.
+  const width = next.getBoundingClientRect().left - first.getBoundingClientRect().left;
+  if (width > 0) {
+    if (contentWidth > 0) {
+      offset *= width / contentWidth;
     }
     contentWidth = width;
   }
+}
 
-  // Reset position when we've scrolled exactly one complete set
-  // This happens when all of the first set is completely off-screen
-  if (Math.abs(translateX) >= contentWidth) {
-    translateX = 0;
+function animate(time: number) {
+  if (listRef.value && contentWidth > 0 && previousTime !== undefined) {
+    const elapsed = Math.min(time - previousTime, 100);
+    offset = (offset + elapsed * pixelsPerSecond / 1000) % contentWidth;
+    listRef.value.style.transform = `translateX(${-offset}px)`;
   }
-
-  listRef.value.style.transform = `translateX(${translateX}px)`;
+  previousTime = time;
   animationId = requestAnimationFrame(animate);
 }
 
 onMounted(() => {
+  if (!listRef.value) {
+    return;
+  }
+  resizeObserver = new ResizeObserver(measureLoop);
+  resizeObserver.observe(listRef.value);
   animationId = requestAnimationFrame(animate);
   nextTick(() => {
     updateMarqueeState();
@@ -150,6 +153,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  resizeObserver?.disconnect();
   if (animationId) {
     cancelAnimationFrame(animationId);
   }
