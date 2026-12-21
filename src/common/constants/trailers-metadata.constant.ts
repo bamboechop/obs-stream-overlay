@@ -20,6 +20,13 @@ export const TRAILERS_METADATA = {
       youtubeUrl: 'https://www.youtube.com/watch?v=njoqC5OJA0U',
     },
   ],
+  'Crysis 3 Remastered': [
+    {
+      title: 'Crysis 3 Remastered - Official PC, PlayStation 4 & Xbox One Launch Trailer',
+      url: '/trailers/crysis-3-remastered-launch-trailer.mp4',
+      youtubeUrl: 'https://www.youtube.com/watch?v=zSFLMW5d_6w',
+    },
+  ],
   'Escape from Duckov': [
     {
       title: 'Escape From Duckov - Official Launch Trailer',
