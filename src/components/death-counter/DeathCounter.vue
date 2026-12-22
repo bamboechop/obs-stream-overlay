@@ -10,6 +10,9 @@
       <template v-if="category === 'Crysis 2 Remastered'">
         <Crysis2RemasteredDeathCounter :count />
       </template>
+      <template v-if="category === 'Crysis 3 Remastered'">
+        <Crysis3RemasteredDeathCounter :count />
+      </template>
       <template v-if="category === 'Escape from Duckov'">
         <EscapeFromDuckovDeathCounter :count />
       </template>
@@ -24,10 +27,11 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
 import RequestCache from '@/services/request-cache.service';
 import { useTwitchStore } from '@/stores/twitch.store';
+import Crysis2RemasteredDeathCounter from './games/Crysis2RemasteredDeathCounter.vue';
+import Crysis3RemasteredDeathCounter from './games/Crysis3RemasteredDeathCounter.vue';
+import CrysisRemasteredDeathCounter from './games/CrysisRemasteredDeathCounter.vue';
+import CrysisWarheadDeathCounter from './games/CrysisWarheadDeathCounter.vue';
 import EscapeFromDuckovDeathCounter from './games/EscapeFromDuckovDeathCounter.vue';
-import CrysisRemasteredDeathCounter from '@/components/death-counter/games/CrysisRemasteredDeathCounter.vue'
-import CrysisWarheadDeathCounter from '@/components/death-counter/games/CrysisWarheadDeathCounter.vue'
-import Crysis2RemasteredDeathCounter from '@/components/death-counter/games/Crysis2RemasteredDeathCounter.vue'
 
 const twitchStore = useTwitchStore();
 const { category } = storeToRefs(twitchStore);
