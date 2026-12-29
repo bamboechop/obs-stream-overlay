@@ -21,7 +21,7 @@ Use the canvas row even when OBS rescales the output. For a native 1080p canvas,
 | Input | Effect |
 | --- | --- |
 | T or Escape | Return to the whole tree and reset pan and zoom |
-| L / R | Fit the left or right half, including the final |
+| L / R | Fit the left or right half, including the final. With only byes in that half, focus starts on its first bye |
 | A | Show the current round and select its first contested pairing |
 | ↑ / ↓ | Browse the preceding or following round without advancing the tournament |
 | Click a pairing or press Z | Focus the clicked or selected match in the tree |
@@ -31,9 +31,9 @@ Use the canvas row even when OBS rescales the output. For a native 1080p canvas,
 | Wheel or + / − | Zoom at the pointer or center, up to 6× |
 | Drag when zoomed | Pan within the board |
 
-The full tree is for orientation. Use A for larger portraits in a crowded preliminary, then focus or open a pairing. Gold marks advancement, including byes. A question mark means an unresolved slot. The round grid uses published vote counts. The discussion view shows both percentages when defined, the saved outcome and only that match's eligible credits. A 0–0 has no percentage. **Münze werfen** is a waiting state.
+The full tree is for orientation. Use A for larger portraits in a crowded preliminary, then focus or open a pairing. Gold paths mark published winners and byes. The destination stays pending until advancement. A question mark means an unresolved slot. The round grid uses published vote counts. The discussion view shows both percentages when defined, the saved outcome and only that match's eligible credits. A 0–0 has no percentage. **Münze werfen** is a waiting state.
 
-The source never publishes, tosses, plays cues or advances. A held pairing stays selected when a decision arrives. Reconnecting and reactivating reload the public snapshot silently. A fresh page or new year starts at the whole tree. During an outage the window suppresses stale results. A missing image gets a placeholder.
+The source never publishes, tosses, plays cues or advances. A held pairing stays selected when a decision arrives. Reconnecting and reactivating reload the public snapshot silently. A fresh page or new year starts at the whole tree. During an outage the window suppresses stale results. Each portrait belongs to one edition and entrant. The adjacent contested pairings preload during focus and discussion. If an image takes over 300 ms, the local **VERMISST** poster fills its space until it loads. A failed request or 10-second timeout retries after 1, 2 and 4 seconds. A reconnect or returning to the source lets failed portraits try again without refreshing loaded ones.
 
 ## Integration and rehearsal
 

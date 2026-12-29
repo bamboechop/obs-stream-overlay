@@ -4,7 +4,7 @@ Start with the [backend contract](https://github.com/bamboechop/die-toasterei/bl
 
 ## Read-only integration for BMB-409 through BMB-411
 
-PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. The [dedicated tournament scene](scene.md) calls it once in TournamentView. Child components can use this Vue setup code.
+PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. Call it once in the future tournament scene root too. Child components can use this Vue setup code.
 
     const tournament = inject(tournamentKey)!
     const { snapshot, available } = tournament
@@ -16,6 +16,10 @@ PollView calls [provideTournament](../../src/composables/tournament.composable.t
 Use available.value and snapshot.value for presentation. False means loading or unavailable. A successful null snapshot means no published edition. Use tournamentImageUrl(base, year, entryId) from [the reader](../../src/services/tournament.service.ts) to load archived images. The results array includes only published scores and decisions. A pending-coin result has no winner. Read the stored decision for replay. Credits belong only to the eliminated entry or explicitly crowned champion.
 
 The reader loads GET /v1/tournaments/current on mount and on every bot SSE open. It observes toasterei.tournament.changed on GET /twitch/eventstream and checks the public state every 15 seconds even on a quiet stream. It retries the stream every 30 seconds after five failures. The 10-second freshness check needs reasonably synchronized clocks. Cues are callbacks for one confirmed adjacent revision only. A gap, stale hint, duplicate, superseded response, new year or snapshot refresh cannot trigger a cue. Document visibility changes call resync(). Also call it when an OBS source becomes visible again if the browser did not reload. Keep hidden sources silent and never queue missed cues. Gate on streaming status separately. No transition callback is replayed to a new subscriber.
+
+## Scene setup for BMB-410
+
+[Dedicated tournament scene](scene.md) covers the /tournament source, placement, controls and rehearsal. TournamentView already provides the reader once for the scene.
 
 ## Trusted organizer transport for BMB-412
 
