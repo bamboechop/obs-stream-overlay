@@ -1,0 +1,120 @@
+{
+  "open": {
+    "year": 2026,
+    "revision": 1,
+    "currentRound": 1,
+    "phase": "open",
+    "matches": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "round": 1,
+        "position": 0,
+        "side": "final",
+        "bye": false,
+        "first": {
+          "entryId": "00000000-0000-4000-8000-000000000002",
+          "fromMatchId": null
+        },
+        "second": {
+          "entryId": "00000000-0000-4000-8000-000000000003",
+          "fromMatchId": null
+        }
+      }
+    ],
+    "results": [],
+    "champion": null
+  },
+  "partial": {
+    "year": 2026,
+    "revision": 3,
+    "currentRound": 1,
+    "phase": "partial",
+    "matches": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "round": 1,
+        "position": 0,
+        "side": "final",
+        "bye": false,
+        "first": {
+          "entryId": "00000000-0000-4000-8000-000000000002",
+          "fromMatchId": null
+        },
+        "second": {
+          "entryId": "00000000-0000-4000-8000-000000000003",
+          "fromMatchId": null
+        }
+      }
+    ],
+    "results": [
+      {
+        "matchId": "00000000-0000-4000-8000-000000000001",
+        "first": {
+          "votes": 0,
+          "percentage": null
+        },
+        "second": {
+          "votes": 0,
+          "percentage": null
+        },
+        "decision": "pending-coin",
+        "winnerEntryId": null,
+        "eliminated": null
+      }
+    ],
+    "champion": null
+  },
+  "revealed": {
+    "year": 2026,
+    "revision": 4,
+    "currentRound": 1,
+    "phase": "revealed",
+    "matches": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "round": 1,
+        "position": 0,
+        "side": "final",
+        "bye": false,
+        "first": {
+          "entryId": "00000000-0000-4000-8000-000000000002",
+          "fromMatchId": null
+        },
+        "second": {
+          "entryId": "00000000-0000-4000-8000-000000000003",
+          "fromMatchId": null
+        }
+      }
+    ],
+    "results": [
+      {
+        "matchId": "00000000-0000-4000-8000-000000000001",
+        "first": {
+          "votes": 0,
+          "percentage": null
+        },
+        "second": {
+          "votes": 0,
+          "percentage": null
+        },
+        "decision": "coin",
+        "winnerEntryId": "00000000-0000-4000-8000-000000000002",
+        "eliminated": {
+          "entryId": "00000000-0000-4000-8000-000000000003",
+          "username": "Pixel",
+          "weekEnd": "2026-03-18",
+          "week": 12
+        }
+      }
+    ],
+    "champion": null
+  },
+  "event": {
+    "year": 2026,
+    "round": 1,
+    "revision": 4,
+    "action": "coin",
+    "matchId": "00000000-0000-4000-8000-000000000001",
+    "sentAt": 1798761600000
+  }
+}

@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "preview": "npm run update:emote-flags && vite preview",
+    "test:tournament": "node --test scripts/tournament/*.test.mjs",
     "test:datasender": "node --test scripts/datasender/*.test.mjs",
     "type-check": "vue-tsc --build --force",
     "update:emote-flags": "node scripts/update-emote-flags.cjs"
