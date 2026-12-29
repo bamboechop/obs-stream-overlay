@@ -29,10 +29,18 @@ it('renders only published scores and credits for the selected matchup', async (
 
   try {
     const { default: Matchup } = await vite.ssrLoadModule('/src/components/tournament/Matchup.vue');
-    async function render(state, match = state.matches[0], last = 1) {
+    async function render(state, match = state.matches[0], last = 1, frame) {
       const result = state.results.find(item => item.matchId === match.id);
-      const html = await renderToString(h(Matchup, { state, match, last, result }));
-      assert.equal(html.match(/\/v1\/tournaments\/2026\/images\//g)?.length, 2);
+      const html = await renderToString(h(Matchup, { state, match, last, result, frame }));
+      const images = [
+        ...html.matchAll(/\/v1\/tournaments\/2026\/images\/([^"]+)/g),
+      ].map(match => match[1]);
+      assert.deepEqual([
+        ...new Set(images),
+      ], [match.first.entryId, match.second.entryId]);
+      if (result?.decision === 'coin' && !frame) {
+        assert.deepEqual(images.slice(2), [match.first.entryId, match.second.entryId]);
+      }
       return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     }
 
@@ -52,6 +60,13 @@ it('renders only published scores and credits for the selected matchup', async (
     const champion = { ...result.eliminated, entryId: result.winnerEntryId, username: 'Keks' };
     const crowned = { ...revealed, phase: 'crowned', champion };
     assert.match(await render(crowned), /von Keks/);
+    const during = frame => render(crowned, crowned.matches[0], 1, frame);
+    assert.doesNotMatch(await during({ progress: 0.3 }), /Keks|Pixel|KW|Finalsieg|Münze|%/);
+    assert.doesNotMatch(await during({ progress: 1, tossMs: 2005 }), /Keks|Pixel|KW|Finalsieg|%/);
+    assert.doesNotMatch(await during({ progress: 1, won: true }), /Keks|Vorschau/);
+    const debut = await during({ progress: 1, won: true, celebrating: true });
+    assert.match(debut, /von Keks/);
+    assert.match(debut, /Vorschau · Twitch-Emote 2027/);
     const earlier = {
       ...open.matches[0],
       side: 'left',

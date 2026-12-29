@@ -1,8 +1,12 @@
 <template>
-  <section class="matchup">
+  <section
+    class="matchup"
+    :class="{ playing: frame }">
     <header>
       <p>{{ matchName(match, last) }}</p>
-      <h1>{{ heading }}</h1>
+      <h1 :key="heading">
+        {{ heading }}
+      </h1>
     </header>
     <div class="duel">
       <div
@@ -12,6 +16,7 @@
         <Portrait
           :bye="match.bye"
           class="portrait"
+          :class="{ victor: entry.winner }"
           :entry-id="entry.id"
           :year="state.year" />
         <div
@@ -20,13 +25,15 @@
           <template v-if="entry.score">
             <div
               class="fill"
-              :style="{ width: `${entry.score.percentage ?? 0}%` }"></div>
+              :style="{ transform: `scaleX(${entry.score.fill})` }"></div>
             <span>{{ entry.score.votes }} {{ entry.score.votes === 1 ? 'Stimme' : 'Stimmen' }}</span>
             <b v-if="entry.percent !== null">{{ entry.percent }} %</b>
           </template>
         </div>
         <div class="credit">
-          <template v-if="entry.credit">
+          <div
+            v-if="entry.credit"
+            class="byline">
             <div
               v-fit-name
               class="whitespace-nowrap">
@@ -35,16 +42,27 @@
             <div class="text-white/65">
               KW {{ entry.credit.week }} ({{ entry.credit.weekEnd.split('-').reverse().join('.') }})
             </div>
-          </template>
-          <strong v-else-if="entry.winner || (entry.id && match.bye)">
-            {{ final ? 'Finalsieg' : match.round === last - 1 ? 'Im Finale' : 'Eine Runde weiter' }}
-          </strong>
+          </div>
+          <strong v-else-if="entry.winner && final">Finalsieg</strong>
+          <WinningPath
+            v-else-if="entry.id && (entry.winner || match.bye)"
+            :class="{ moving: frame }"
+            :last
+            :match
+            :state
+            :winner="entry.id" />
         </div>
       </div>
       <div class="versus">
-        <template v-if="coin">
+        <GoldCoin
+          v-if="toss && result?.winnerEntryId"
+          :match
+          :ms="frame?.tossMs ?? 2600"
+          :winner="result.winnerEntryId"
+          :year="state.year" />
+        <template v-else-if="tie">
           <Coins :size="112" />
-          <span>{{ result?.decision === 'pending-coin' ? 'Münze werfen' : 'Münzentscheid' }}</span>
+          <span>{{ result?.decision === 'pending-coin' ? 'Münze werfen' : 'Gleichstand' }}</span>
         </template>
         <SkipForward
           v-else-if="match.bye"
@@ -54,36 +72,52 @@
         </template>
       </div>
     </div>
+    <Champion
+      v-if="frame?.celebrating && final && state.champion && state.champion.entryId === result?.winnerEntryId"
+      :credit="state.champion"
+      :year="state.year" />
   </section>
 </template>
 
 <script lang="ts" setup>
 import type { Snapshot } from './bracket';
+import type { RevealFrame } from './reveal';
 import type { TournamentMatch, TournamentResult } from '@/services/tournament.service';
 import { Coins, SkipForward } from '@lucide/vue';
 import { computed } from 'vue';
 import { matchName } from './bracket';
+import Champion from './Champion.vue';
+import { vFitName } from './fitName';
+import GoldCoin from './GoldCoin.vue';
 import Portrait from './Portrait.vue';
+import WinningPath from './WinningPath.vue';
 
-const { state, match, last, result } = defineProps<{
+const { state, match, last, result, frame } = defineProps<{
   state: Snapshot;
   match: TournamentMatch;
   last: number;
   result?: TournamentResult;
+  frame?: RevealFrame;
 }>();
 
 const final = computed(() => match.side === 'final');
-const coin = computed(() => result?.decision === 'pending-coin' || result?.decision === 'coin');
+const progress = computed(() => frame?.progress ?? 1);
+const decided = computed(() => !frame || frame.won);
+const tie = computed(() => progress.value === 1 && (result?.decision === 'pending-coin' || result?.decision === 'coin'));
+const toss = computed(() => result?.decision === 'coin' && (decided.value || frame?.tossMs !== undefined));
 const heading = computed(() => {
   if (match.bye) {
     return 'Freilos';
   }
-  if (result?.decision === 'pending-coin') {
+  if (result && progress.value < 1) {
+    return 'Die Stimmen werden gezählt';
+  }
+  if (result && tie.value && (!decided.value || result.decision === 'pending-coin')) {
     return result.first.votes === 0
       ? 'Keine Stimmen – die Münze entscheidet'
       : 'Gleichstand – die Münze entscheidet';
   }
-  if (final.value && state.champion) {
+  if (final.value && state.champion && result && !frame) {
     return `Toasty des Jahres ${state.year}`;
   }
   if (result) {
@@ -99,18 +133,9 @@ const heading = computed(() => {
     : 'Wer kommt weiter?';
 });
 
-// Measure after insertion. A template ref can run before the grid has a width.
-function fitName(element: HTMLElement) {
-  element.style.fontSize = '';
-  if (element.scrollWidth > element.clientWidth) {
-    element.style.fontSize = `${(element.clientWidth - 2) / element.scrollWidth}em`;
-  }
-}
-const vFitName = { mounted: fitName, updated: fitName };
-
 const entries = computed(() => (['first', 'second'] as const).map((side) => {
   const id = match[side].entryId;
-  const winner = !!id && result?.winnerEntryId === id;
+  const winner = decided.value && !!id && result?.winnerEntryId === id;
   const first = result?.first.percentage;
   const percent = first == null
     ? null
@@ -118,24 +143,33 @@ const entries = computed(() => (['first', 'second'] as const).map((side) => {
       ? Math.round(first)
       : 100 - Math.round(first);
   // Credits are local to the loss or crowned final, never an earlier win.
-  const credit = final.value && winner && state.champion?.entryId === id
-    ? state.champion
-    : result?.eliminated?.entryId === id
-      ? result.eliminated
-      : null;
+  const credit = !decided.value
+    ? null
+    : final.value && winner && !frame && state.champion?.entryId === id
+      ? state.champion
+      : result?.eliminated?.entryId === id
+        ? result.eliminated
+        : null;
   return {
     id,
     side,
     winner,
     credit,
-    percent,
-    score: result?.[side],
+    percent: percent === null
+      ? null
+      : Math.round(percent * progress.value),
+    score: result && {
+      votes: Math.round(result[side].votes * progress.value),
+      fill: (result[side].percentage ?? 0) * progress.value / 100,
+    },
   };
 }));
 </script>
 
 <style scoped>
 .matchup {
+  position: relative;
+  height: 100%;
   text-align: center;
   padding-top: 76px;
 }
@@ -173,6 +207,7 @@ h1 {
   filter: drop-shadow(0 10px 20px #0009);
 }
 .versus {
+  position: relative;
   grid-area: 1 / 2;
   height: 540px;
   display: flex;
@@ -182,7 +217,7 @@ h1 {
   font-weight: 800;
   font-size: 100px;
 }
-.versus:has(span) {
+.versus:has(> span) {
   gap: 22px;
   color: #ffd700;
   font-size: 38px;
@@ -205,6 +240,7 @@ h1 {
 .fill {
   position: absolute;
   inset: 0;
+  transform-origin: left;
   background: #292b51;
   z-index: -1;
 }
@@ -223,5 +259,35 @@ strong, .winner {
   min-width: 0;
   font-size: 36px;
   line-height: 52px;
+}
+.victor {
+  filter: drop-shadow(0 10px 20px #0009) drop-shadow(0 0 32px #ffcf323d);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opening header, .opening .portrait, .opening .versus {
+    animation: appear 360ms ease-out both;
+  }
+  .opening .entry:first-child .portrait { animation-delay: 150ms; }
+  .opening .entry:nth-child(2) .portrait { animation-delay: 410ms; }
+  .opening .versus { animation-delay: 730ms; }
+  .playing .portrait { transition: filter 400ms ease; }
+  .playing .score { animation: appear 180ms ease-out; transition: border-color 300ms, box-shadow 300ms, color 300ms; }
+  .playing .fill { transition: background-color 300ms; }
+  .playing .credit > * { animation: appear 450ms 180ms ease-out both; }
+  .playing h1, .playing .versus > span { animation: appear 220ms ease-out; }
+  .playing .winner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 40%, #ffefac33 50%, transparent 60%) 100% 0 / 300% 100%;
+    animation: gleam 850ms ease-out both;
+  }
+}
+@keyframes appear {
+  from { opacity: 0; }
+}
+@keyframes gleam {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
 }
 </style>

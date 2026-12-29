@@ -19,9 +19,9 @@ Use available.value and snapshot.value for presentation. False means loading or 
 
 The reader loads GET /v1/tournaments/current on mount and on every bot SSE open. It observes toasterei.tournament.changed on GET /twitch/eventstream and checks the public state every 15 seconds even on a quiet stream. It retries the stream every 30 seconds after five failures. The 10-second freshness check needs reasonably synchronized clocks. Cues are callbacks for one confirmed adjacent revision only. A gap, stale hint, duplicate, superseded response, new year or snapshot refresh cannot trigger a cue. Document visibility changes call resync(). Also call it when an OBS source becomes visible again if the browser did not reload. Keep hidden sources silent and never queue missed cues. Gate on streaming status separately. No transition callback is replayed to a new subscriber.
 
-## Scene setup for BMB-410
+## Scene and reveals for BMB-410 and BMB-411
 
-[Dedicated tournament scene](scene.md) covers the /tournament source, placement, controls and rehearsal.
+[Dedicated tournament scene](scene.md) covers the /tournament source, placement, mic and cue rehearsal, presentation controls and saved replay. Keep the selected match on screen for a live reveal. The browser only reads results.
 
 ## Trusted organizer transport for BMB-412
 

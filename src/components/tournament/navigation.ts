@@ -188,6 +188,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     position,
     dragging,
     choose,
+    show,
     key,
     wheel,
     down,

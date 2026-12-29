@@ -10,11 +10,18 @@
       :title="`Toasty des Jahres${snapshot ? ` ${snapshot.year}` : ''}`">
       <main>
         <template v-if="available && snapshot && selected">
+          <FinalRecap
+            v-if="recap"
+            :class="{ opening }"
+            :match="selected"
+            :state="snapshot" />
           <Matchup
-            v-if="view === 'match'"
+            v-else-if="view === 'match'"
+            :class="{ opening }"
+            :frame
             :last
             :match="selected"
-            :result="results.get(selected.id)"
+            :result="intro ? undefined : results.get(selected.id)"
             :state="snapshot" />
           <template v-else>
             <header>
@@ -60,16 +67,20 @@ import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import WindowFrame from '@/components/desktop/WindowFrame.vue';
 import { adjacent, matchName, roundName } from '@/components/tournament/bracket';
 import Bracket from '@/components/tournament/Bracket.vue';
+import FinalRecap from '@/components/tournament/FinalRecap.vue';
 import Matchup from '@/components/tournament/Matchup.vue';
 import { useNavigation } from '@/components/tournament/navigation';
 import { portraitRecovery } from '@/components/tournament/portrait';
+import { usePresentation } from '@/components/tournament/presentation';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
 import { provideTournament } from '@/composables/tournament.composable';
 import { tournamentImageUrl } from '@/services/tournament.service';
 
 const { width: windowWidth, height: windowHeight } = useWindowSize();
-const { snapshot, available, resync } = provideTournament();
-const { view, selected, last, round, boxes, position, dragging, choose, key, wheel, down, move, up } = useNavigation(snapshot);
+const tournament = provideTournament();
+const { snapshot, available, resync } = tournament;
+const navigation = useNavigation(snapshot);
+const { view, selected, last, round, boxes, position, dragging, choose, wheel, down, move, up } = navigation;
 const results = computed(() => new Map(snapshot.value?.results.map(result => [result.matchId, result])));
 const phases = {
   ready: 'Vor dem Start',
@@ -138,6 +149,8 @@ useEventListener(document, 'visibilitychange', () => {
 
 // OBS browser sources can stay mounted and visible to the document while off air.
 const active = ref(true);
+const visible = ref(true);
+const { key, frame, opening, intro, recap } = usePresentation(tournament, navigation, computed(() => active.value && visible.value));
 useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
   active.value = event.detail.active;
   if (active.value) {
@@ -146,7 +159,8 @@ useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active:
   }
 });
 useEventListener(window, 'obsSourceVisibleChanged', (event: CustomEvent<{ visible: boolean }>) => {
-  if (event.detail.visible) {
+  visible.value = event.detail.visible;
+  if (visible.value) {
     recoverPortraits();
     void resync();
   }
