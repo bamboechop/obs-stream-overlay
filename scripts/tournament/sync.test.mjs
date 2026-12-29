@@ -127,10 +127,43 @@ it('poll recovers a lost last event and network failure suppresses stale claims'
   assert.deepEqual(actions(), []);
 });
 
-it('slow reads never overwrite newer state and disconnect invalidates in-flight cues', async () => {
+it('a bot disconnect lets startup and periodic snapshot reads finish silently', async () => {
+  const startup = Promise.withResolvers();
+  const poll = Promise.withResolvers();
+  const { sync, updates, actions } = scenario(startup.promise, poll.promise);
+  const initial = sync.resync();
+  sync.disconnect();
+  startup.resolve(open);
+  await initial;
+  assert.equal(updates.at(-1)?.snapshot, open);
+  const recovery = sync.poll();
+  sync.disconnect();
+  assert.equal(updates.at(-1).available, true);
+  poll.resolve(closed);
+  await recovery;
+  assert.equal(updates.at(-1).snapshot, closed);
+  assert.deepEqual(actions(), []);
+});
+
+it('a disconnect during close hides stale voting until the same read completes silently', async () => {
+  const late = Promise.withResolvers();
+  const { sync, updates, actions } = scenario(open, late.promise, closed);
+  await sync.resync();
+  const close = sync.notify(hint('close', 2));
+  sync.disconnect();
+  assert.deepEqual(updates.at(-1), { snapshot: null, available: false });
+  late.resolve(closed);
+  await close;
+  assert.equal(updates.at(-1).snapshot, closed);
+  assert.equal(updates.at(-1).available, true);
+  await sync.resync();
+  assert.deepEqual(actions(), []);
+});
+
+it('superseding a read or unmounting still cancels it', async () => {
   const slow = Promise.withResolvers();
   const late = Promise.withResolvers();
-  const { sync, updates, actions } = scenario(ready, slow.promise, open, late.promise, closed);
+  const { sync, updates, actions } = scenario(ready, slow.promise, open, late.promise);
   await sync.resync();
   const poll = sync.poll();
   await sync.notify(hint('open', 1));
@@ -141,7 +174,6 @@ it('slow reads never overwrite newer state and disconnect invalidates in-flight 
   late.resolve(closed);
   await close;
   assert.deepEqual(updates.at(-1).snapshot, open);
-  await sync.resync();
   assert.deepEqual(actions(), ['open']);
 });
 

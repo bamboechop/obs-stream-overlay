@@ -173,7 +173,6 @@ export function createTournamentSync(
 
   async function refresh(hint?: TournamentEvent) {
     const before = snapshot;
-    const live = synchronized;
     request?.abort();
     const controller = new AbortController();
     request = controller;
@@ -204,15 +203,22 @@ export function createTournamentSync(
     request = undefined;
     pending = undefined;
     snapshot = next;
-    synchronized = true;
-    const transition = live && hint && before && next && confirms(before, next, hint)
+    const transition = synchronized && hint && before && next && confirms(before, next, hint)
       ? hint
       : undefined;
+    synchronized = true;
     receive({ snapshot, available: true, transition });
   }
 
   return {
     invalidate,
+    disconnect() {
+      // The bot can lose its stream while the independent snapshot request is still healthy.
+      synchronized = false;
+      if (pending) {
+        receive({ snapshot: null, available: false });
+      }
+    },
     resync() {
       invalidate();
       return refresh();

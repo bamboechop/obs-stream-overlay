@@ -29,7 +29,7 @@ export function provideTournament() {
     cleanups.push(
       on('toasterei.tournament.changed', sync.notify),
       on('eventstream.open', sync.resync),
-      on('eventstream.disconnected', sync.invalidate),
+      on('eventstream.disconnected', sync.disconnect),
     );
     document.addEventListener('visibilitychange', sync.resync);
     void sync.resync();
