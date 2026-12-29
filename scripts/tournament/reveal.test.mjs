@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
+import { fitName } from '../../src/components/tournament/fitName.ts';
 import { coinPose, frameAt, liveAction, pacing, sequence } from '../../src/components/tournament/reveal.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
 
@@ -85,4 +86,15 @@ it('aligns the flight and decreasing hops to Coin.wav and always faces the saved
     });
     assert.equal(coinPose(10000, second).pitch, rest);
   }
+});
+
+it('fits long credits against the actual 84px champion heading and restores the default size for a short name', (t) => {
+  globalThis.getComputedStyle = () => ({ fontSize: '84px' });
+  t.after(() => delete globalThis.getComputedStyle);
+  const title = { clientWidth: 740, scrollWidth: 1968, style: {} };
+  fitName(title);
+  assert.equal(title.style.fontSize, '31.5px');
+  title.scrollWidth = 740;
+  fitName(title);
+  assert.equal(title.style.fontSize, '');
 });

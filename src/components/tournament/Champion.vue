@@ -62,11 +62,13 @@ defineProps<{
 
 // The first full chord of Champion lands at 1.18 s.
 let burst: number;
+let particles: HTMLCanvasElement | undefined;
 onMounted(() => {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return;
   }
   burst = window.setTimeout(() => {
+    const previous = document.body.lastElementChild;
     for (const x of [0.2, 0.8]) {
       confetti({
         position: { x: innerWidth * x, y: innerHeight * 0.38 },
@@ -82,9 +84,20 @@ onMounted(() => {
         ],
       });
     }
+    // The shared wheel effect appends its own canvas outside Vue. Hide only
+    // the layer this burst created if the presenter leaves before it fades.
+    const layer = document.body.lastElementChild;
+    if (layer !== previous && layer instanceof HTMLCanvasElement) {
+      particles = layer;
+    }
   }, 1180);
 });
-onBeforeUnmount(() => clearTimeout(burst));
+onBeforeUnmount(() => {
+  clearTimeout(burst);
+  if (particles) {
+    particles.style.visibility = 'hidden';
+  }
+});
 </script>
 
 <style scoped>
