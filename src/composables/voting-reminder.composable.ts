@@ -51,11 +51,10 @@ export function useVotingReminder() {
   watch(() => synchronized.value && tournament.available.value
     ? tournament.snapshot.value
     : null, reminders.update, { flush: 'sync' });
-  useOverlayBlocker(reminders.blockUntil);
   useEventListener(window, 'pagehide', () => reminders.update(null));
   // Yield immediately on the same SSE feed. The other sources extend this through
   // result holds and queued spins, even if this reader reconnects mid-animation.
-  const yieldToOverlay = () => reminders.blockUntil(Date.now() + 2500);
+  const yieldToOverlay = useOverlayBlocker(reminders.blockUntil);
   const stop = [
     on('channel.poll.begin', yieldToOverlay),
     on('channel.poll.progress', yieldToOverlay),

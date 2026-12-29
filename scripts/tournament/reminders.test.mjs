@@ -102,6 +102,47 @@ it('preserves the next pairing across a silent recovery and resets for the next 
   assert.equal(cues(), 3);
 });
 
+it('resumes the next pairing on a fresh source only for the same year and round', (t) => {
+  const saved = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: key => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value),
+    },
+  };
+  t.after(() => {
+    delete globalThis.window;
+  });
+  const { reminders, tick } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  tick(20_000);
+  reminders.update(null);
+
+  function restart(state) {
+    let frame;
+    const fresh = createVotingReminders((value) => {
+      frame = value;
+    });
+    fresh.update(state);
+    assert.equal(frame, null);
+    fresh.remind();
+    const id = frame.slide.id;
+    fresh.update(null);
+    return id;
+  }
+  assert.equal(restart(open), '4');
+  assert.equal(restart(open), '0');
+  assert.equal(restart({ ...open, year: open.year + 1 }), '0');
+  assert.equal(restart({ ...open, currentRound: 2 }), match.id);
+  assert.equal(restart(open), '1');
+  assert.equal(saved.size, 3);
+  for (const key of saved.keys()) {
+    saved.set(key, 'invalid');
+  }
+  assert.equal(restart(open), '0');
+});
+
 it('ignores expired breaks and does not repeat an ad on re-enable', (t) => {
   const { reminders, current, tick, cues } = setup(t);
   reminders.update(open);

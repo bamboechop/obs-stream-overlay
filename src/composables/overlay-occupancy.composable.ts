@@ -27,12 +27,14 @@ export function useOverlayOccupancy(busy: () => boolean) {
 }
 
 export function useOverlayBlocker(blockUntil: (time: number) => void) {
+  const yieldToOverlay = () => blockUntil(Date.now() + 2500);
   const channel = new BroadcastChannel(channelName);
   channel.onmessage = ({ data }) => {
     if (data === 'busy') {
-      blockUntil(Date.now() + 2500);
+      yieldToOverlay();
     }
   };
   channel.postMessage('check');
   onBeforeUnmount(() => channel.close());
+  return yieldToOverlay;
 }

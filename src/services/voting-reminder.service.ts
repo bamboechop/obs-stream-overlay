@@ -42,6 +42,18 @@ function slidesFor(state: Snapshot) {
 const ordinaryDuration = 20_000;
 const rotationInterval = 5000;
 
+function savedCursor(key: string) {
+  try {
+    const saved = Number(window.localStorage.getItem(key));
+    if (Number.isSafeInteger(saved) && saved >= 0) {
+      return saved;
+    }
+  } catch {
+    // Browser storage is optional.
+  }
+  return 0;
+}
+
 export function createVotingReminders(
   render: (notice: VotingNotice | null, audible: boolean) => void,
   random = Math.random,
@@ -83,6 +95,11 @@ export function createVotingReminders(
   function nextSlide() {
     const slide = slides[cursor];
     cursor = (cursor + 1) % slides.length;
+    try {
+      window.localStorage.setItem(roundKey, String(cursor));
+    } catch {
+      // Storage can be disabled or full. Keep rotating in memory.
+    }
     return slide;
   }
 
@@ -131,10 +148,10 @@ export function createVotingReminders(
       dismiss();
       state = next;
       if (state) {
-        const key = `${state.year}/${state.currentRound}`;
+        const key = `tournament-reminder:next:${state.year}:${state.currentRound}`;
         if (key !== roundKey) {
-          cursor = 0;
           roundKey = key;
+          cursor = savedCursor(key);
         }
         slides = slidesFor(state);
         cursor %= slides.length || 1;
@@ -157,11 +174,12 @@ export function createVotingReminders(
     },
     ad(startedAt: number, seconds: number) {
       const end = startedAt + seconds * 1000;
-      const remaining = end - Date.now();
-      if (!Number.isFinite(remaining) || seconds <= 0 || remaining <= 0 || end + 10_000 <= adUntil) {
+      const deadline = end + 10_000;
+      const now = Date.now();
+      if (!Number.isFinite(end) || seconds <= 0 || end <= now || deadline <= adUntil) {
         return;
       }
-      adUntil = end + 10_000;
+      adUntil = deadline;
       if (state?.phase !== 'open' || !slides.length) {
         return;
       }
@@ -169,10 +187,10 @@ export function createVotingReminders(
       if (active?.kind === 'reminder') {
         render(active, false);
         clearTimeout(expiry);
-        expiry = setTimeout(finish, remaining + 10_000);
+        expiry = setTimeout(finish, deadline - now);
       } else {
         dismiss();
-        show('reminder', remaining + 10_000);
+        show('reminder', deadline - now);
       }
     },
   };
