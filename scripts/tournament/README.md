@@ -4,7 +4,7 @@ Start with the [backend contract](https://github.com/bamboechop/die-toasterei/bl
 
 ## Read-only integration for BMB-409 through BMB-411
 
-PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. Call it once in the future tournament scene root too. Child components can use this Vue setup code.
+PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. The [dedicated tournament scene](scene.md) calls it once in TournamentView. Child components can use this Vue setup code.
 
     const tournament = inject(tournamentKey)!
     const { snapshot, available } = tournament
