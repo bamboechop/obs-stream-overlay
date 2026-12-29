@@ -17,6 +17,7 @@ export function usePresentation(
 ) {
   const { snapshot } = tournament;
   const { selected, view } = navigation;
+  const opening = ref(false);
   const intro = ref(false);
   const recap = ref(false);
   const frame = shallowRef<RevealFrame>();
@@ -35,13 +36,17 @@ export function usePresentation(
       console.warn('Tournament audio unavailable', error);
     }
   });
-  function reset() {
+  function cancelPlayback() {
     cancelAnimationFrame(raf);
     sound?.stop();
     running = undefined;
+    frame.value = undefined;
+    opening.value = false;
+  }
+  function reset() {
+    cancelPlayback();
     intro.value = false;
     recap.value = false;
-    frame.value = undefined;
   }
   function tick() {
     if (!running) {
@@ -105,26 +110,25 @@ export function usePresentation(
   });
   watch(snapshot, (state) => {
     if (!state || state.revision !== confirmed) {
-      reset();
+      cancelPlayback();
     }
     confirmed = undefined;
   });
-  watch([
-    view,
-    () => selected.value?.id,
-    () => snapshot.value?.year,
-    shown,
-    onAir,
-  ], reset, { flush: 'sync' });
+  // A missing snapshot during recovery isn't a change of matchup.
+  const matchup = computed<string | undefined>(previous => snapshot.value
+    ? `${snapshot.value.year}:${selected.value?.id}`
+    : previous);
+  watch([view, matchup], reset, { flush: 'sync' });
+  watch([shown, onAir], cancelPlayback, { flush: 'sync' });
   watch(onAir, (live) => {
     if (live) {
       void tournament.resync();
     }
   }, { flush: 'sync' });
   const { on } = useEventStreamComposable();
-  const offDisconnect = on('eventstream.disconnected', reset);
-  const offOpen = on('eventstream.open', reset);
-  useEventListener(window, 'pagehide', reset);
+  const offDisconnect = on('eventstream.disconnected', cancelPlayback);
+  const offOpen = on('eventstream.open', cancelPlayback);
+  useEventListener(window, 'pagehide', cancelPlayback);
   onBeforeUnmount(() => {
     offTransition();
     offDisconnect();
@@ -176,6 +180,7 @@ export function usePresentation(
     navigation.show('match');
     if (!intro.value) {
       reset();
+      opening.value = true;
       intro.value = true;
       if (onAir.value) {
         sound?.play('opening', performance.now());
@@ -183,5 +188,5 @@ export function usePresentation(
     }
     recap.value = input === 'j';
   }
-  return { key, frame, intro, recap };
+  return { key, frame, opening, intro, recap };
 }

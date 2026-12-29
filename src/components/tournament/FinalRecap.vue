@@ -110,7 +110,7 @@ h1 {
 .win strong { font-variant-numeric: tabular-nums; }
 .opponent { width: 84px; height: 84px; }
 @media (prefers-reduced-motion: no-preference) {
-  .win { animation: introduce 350ms ease-out both; }
+  .opening .win { animation: introduce 350ms ease-out both; }
 }
 @keyframes introduce {
   from { opacity: 0; transform: translateY(12px); }

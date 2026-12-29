@@ -9,7 +9,7 @@ import fixtures from './fixtures.json' with { type: 'json' };
 
 // Mount the real controller. Stub the OBS stream status, event bus and sound
 // device so a test can never connect to a broadcaster or play through speakers.
-it('pins live cues and replay to a held match and drops cancelled or silently recovered shows', async (t) => {
+async function mountPresentation(t, initial) {
   const mock = '\0tournament-io';
   const vite = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
@@ -49,8 +49,7 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
   t.after(() => vite.close());
   const { usePresentation } = await vite.ssrLoadModule('/src/components/tournament/presentation.ts');
   const { live, plays, active, events } = await vite.ssrLoadModule(mock);
-  const { partial, revealed, event } = fixtures;
-  const snapshot = shallowRef(partial);
+  const snapshot = shallowRef(initial);
   const nav = useNavigation(snapshot);
   const shown = ref(true);
   let deliver;
@@ -87,6 +86,23 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
     key,
     preventDefault() {},
   });
+  return {
+    press,
+    controller,
+    nav,
+    snapshot,
+    deliver,
+    shown,
+    live,
+    plays,
+    active,
+    events,
+  };
+}
+
+it('pins live cues and replay to a held match and drops cancelled or silently recovered shows', async (t) => {
+  const { partial, revealed, event } = fixtures;
+  const { press, controller, nav, snapshot, deliver, shown, live, plays, active, events } = await mountPresentation(t, partial);
   press('Enter');
   press('p');
   assert.deepEqual(plays, []); // An unresolved tie has no saved toss.
@@ -127,4 +143,99 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
   await nextTick();
   assert.equal(controller.frame.value, undefined);
   assert.equal(active.size, 0);
+});
+
+it('allows a confirmed decision to end a recovered hold', async (t) => {
+  const { press, controller, snapshot, deliver, shown, plays } = await mountPresentation(t, fixtures.partial);
+  press('o');
+  shown.value = false;
+  shown.value = true;
+  assert.equal(controller.intro.value, true);
+  snapshot.value = fixtures.revealed;
+  deliver(fixtures.event, fixtures.revealed);
+  await nextTick();
+  assert.equal(controller.intro.value, false);
+  assert.deepEqual(plays, ['opening', 'coin', 'result']);
+});
+
+for (const key of ['o', 'j']) {
+  it(`keeps the explicit ${key.toUpperCase()} hold anonymous through interruptions until presenter input`, async (t) => {
+    const { revealed } = fixtures;
+    const state = {
+      ...revealed,
+      phase: 'crowned',
+      champion: { ...revealed.results[0].eliminated, entryId: revealed.results[0].winnerEntryId, username: 'Keks' },
+    };
+    const { press, controller, snapshot, shown, live, plays, active, events } = await mountPresentation(t, state);
+    function assertHeld() {
+      assert.equal(controller.intro.value, true);
+      assert.equal(controller.opening.value, false);
+      assert.equal(controller.recap.value, key === 'j');
+      assert.equal(controller.frame.value, undefined);
+      assert.equal(active.size, 0);
+      assert.deepEqual(plays, ['opening']);
+    }
+
+    press(key);
+    events['eventstream.disconnected']();
+    assertHeld();
+    events['eventstream.open']();
+    assertHeld();
+    shown.value = false;
+    live.value = false;
+    shown.value = true;
+    live.value = true;
+    await nextTick();
+    assertHeld();
+
+    snapshot.value = null;
+    await nextTick();
+    snapshot.value = { ...state, revision: state.revision + 1 };
+    await nextTick();
+    assertHeld();
+    if (key === 'j') {
+      press('Enter');
+      assert.equal(controller.recap.value, false);
+      assert.equal(controller.intro.value, true);
+    }
+    press('p');
+    assert.equal(controller.intro.value, false);
+    assert.deepEqual(plays, [
+      'opening',
+      'coin',
+      'result',
+      'champion',
+    ]);
+  });
+}
+
+it('ends an anonymous hold on a different match, leaving the view or changing edition', async (t) => {
+  const { revealed } = fixtures;
+  const first = { ...revealed.matches[0], side: 'left' };
+  const second = {
+    ...first,
+    id: 'other',
+    position: 1,
+    side: 'right',
+  };
+  const state = {
+    ...revealed,
+    matches: [first, second],
+  };
+  const { press, controller, snapshot, nav } = await mountPresentation(t, state);
+  press('o');
+  press('ArrowRight');
+  assert.equal(nav.selected.value.id, second.id);
+  assert.equal(controller.intro.value, false);
+  press('o');
+  press('Escape');
+  press('Enter');
+  assert.equal(controller.intro.value, false);
+  press('o');
+  snapshot.value = null;
+  await nextTick();
+  snapshot.value = { ...state, year: state.year + 1 };
+  await nextTick();
+  assert.equal(controller.intro.value, false);
+  assert.equal(nav.view.value, 'tree');
 });

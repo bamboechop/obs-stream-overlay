@@ -12,12 +12,13 @@
         <template v-if="available && snapshot && selected">
           <FinalRecap
             v-if="recap"
+            :class="{ opening }"
             :match="selected"
             :state="snapshot" />
           <Matchup
             v-else-if="view === 'match'"
+            :class="{ opening }"
             :frame
-            :intro
             :last
             :match="selected"
             :result="intro ? undefined : results.get(selected.id)"
@@ -149,7 +150,7 @@ useEventListener(document, 'visibilitychange', () => {
 // OBS browser sources can stay mounted and visible to the document while off air.
 const active = ref(true);
 const visible = ref(true);
-const { key, frame, intro, recap } = usePresentation(tournament, navigation, computed(() => active.value && visible.value));
+const { key, frame, opening, intro, recap } = usePresentation(tournament, navigation, computed(() => active.value && visible.value));
 useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
   active.value = event.detail.active;
   if (active.value) {

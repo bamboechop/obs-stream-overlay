@@ -1,7 +1,7 @@
 <template>
   <section
     class="matchup"
-    :class="{ playing: frame, opening: intro }">
+    :class="{ playing: frame }">
     <header>
       <p>{{ matchName(match, last) }}</p>
       <h1 :key="heading">
@@ -98,7 +98,6 @@ const { state, match, last, result, frame } = defineProps<{
   last: number;
   result?: TournamentResult;
   frame?: RevealFrame;
-  intro?: boolean;
 }>();
 
 const final = computed(() => match.side === 'final');
