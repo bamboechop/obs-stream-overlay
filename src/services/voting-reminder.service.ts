@@ -40,7 +40,7 @@ function slidesFor(state: Snapshot) {
 }
 
 const ordinaryDuration = 20_000;
-const rotationInterval = 6000;
+const rotationInterval = 5000;
 
 export function createVotingReminders(
   render: (notice: VotingNotice | null, audible: boolean) => void,
@@ -96,6 +96,8 @@ export function createVotingReminders(
       round: roundName(state),
       kind,
     };
+    // Let dismissal win over a simultaneous fifth slide at 20 s.
+    expiry = setTimeout(finish, duration);
     if (kind === 'reminder') {
       active.slide = nextSlide();
       if (slides.length > 1) {
@@ -111,7 +113,6 @@ export function createVotingReminders(
       }
     }
     render(active, audible);
-    expiry = setTimeout(finish, duration);
     return true;
   }
 
@@ -141,9 +142,10 @@ export function createVotingReminders(
       schedule();
     },
     announce(action: 'open' | 'close') {
-      if (state?.phase === (action === 'open'
+      const expected = action === 'open'
         ? 'open'
-        : 'closed')) {
+        : 'closed';
+      if (state?.phase === expected) {
         show(action, 8000);
       }
     },

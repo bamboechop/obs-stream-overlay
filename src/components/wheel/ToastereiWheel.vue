@@ -55,6 +55,7 @@ import { useMediaControls } from '@vueuse/core';
 import { Wheel } from 'spin-wheel';
 import { nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
+import { useOverlayOccupancy } from '@/composables/overlay-occupancy.composable';
 
 interface WheelResult {
   winningSegmentId: number;
@@ -84,6 +85,7 @@ const containerRef = useTemplateRef<HTMLElement>('container');
 const isSpinning = ref(false);
 const isWheelVisible = ref(false);
 const isProcessingQueue = ref(false);
+useOverlayOccupancy(() => isProcessingQueue.value);
 const spinResult = ref<WheelResult | null>(null);
 const spinQueue = ref<QueuedWheelSpin[]>([]);
 const showSpinResult = ref(false);

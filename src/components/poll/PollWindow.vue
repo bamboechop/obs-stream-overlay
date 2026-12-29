@@ -52,6 +52,7 @@ import type {
 import { Square, SquareCheckBig, Timer, Users } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
+import { useOverlayOccupancy } from '@/composables/overlay-occupancy.composable';
 import PollOption from './PollOption.vue';
 
 type TwitchEventSubNotificationChannelPoll
@@ -66,6 +67,7 @@ const COUNTDOWN_INTERVAL = 1000;
 
 const { on } = useEventStreamComposable();
 const currentPoll = ref<TwitchEventSubNotificationChannelPoll | null>(null);
+useOverlayOccupancy(() => !!currentPoll.value);
 const amountOfVotes = ref<number>(0);
 const remainingTime = ref<number>(0);
 let countdownInterval: number | null = null;

@@ -59,17 +59,17 @@ it('waits 20–30 minutes, rotates only playable matches and resets from dismiss
   assert.equal(current().round, 'Halbfinale');
   assert.equal(reminders.remind(), false);
   for (let i = 1; i <= 3; i++) {
-    tick(6000);
+    tick(5000);
     assert.equal(current().slide.first, `a${i}`);
   }
-  tick(2000);
+  tick(5000);
   assert.equal(current(), null);
   assert.equal(cues(), 1);
   tick(delay - 5000);
   assert.equal(reminders.remind(), true);
-  tick(6000);
+  tick(5000);
   assert.deepEqual(slides(), ['0', '1', '2', '3', '4', '0']);
-  tick(14_000);
+  tick(15_000);
   tick(delay - 1);
   assert.equal(cues(), 2);
   tick(1);
@@ -82,6 +82,41 @@ it('alternates the real final with the prize, even for a two-entry field', (t) =
   reminders.remind();
   tick(18_000);
   assert.deepEqual(slides(), [match.id, 'prize', match.id, 'prize']);
+  assert.equal(cues(), 1);
+});
+
+it('preserves the next pairing across a silent recovery and resets for the next round', (t) => {
+  const { reminders, current, tick, slides, cues } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  tick(20_000);
+  reminders.update(null);
+  reminders.update({ ...open });
+  assert.equal(current(), null);
+  reminders.remind();
+  assert.deepEqual(slides(), ['0', '1', '2', '3', '4']);
+  reminders.update({ ...open, currentRound: 2 });
+  assert.equal(current(), null);
+  tick(20 * 60_000);
+  assert.equal(current().slide.id, match.id);
+  assert.equal(cues(), 3);
+});
+
+it('ignores expired breaks and does not repeat an ad on re-enable', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  reminders.ad(Date.now() - 65_000, 60);
+  assert.equal(current(), null);
+  const start = Date.now();
+  reminders.ad(start, 60);
+  tick(15_000);
+  reminders.update(null);
+  reminders.update(open);
+  reminders.ad(start, 60);
+  assert.equal(current(), null);
+  assert.equal(reminders.remind(), false);
+  tick(55_000);
+  assert.equal(reminders.remind(), true);
   assert.equal(cues(), 1);
 });
 
