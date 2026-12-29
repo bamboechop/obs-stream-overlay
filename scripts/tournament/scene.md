@@ -5,9 +5,10 @@ The `/tournament` browser source presents the public draw. It needs neither an A
 ## Scene setup
 
 1. In a disposable collection create **Toasty des Jahres**. Start with **Background Image Slideshow** at canvas size. Reference existing sources without changing their settings or filters.
-2. Add **Turnier** as a new browser source at `<overlay origin>/tournament`. Use the default transparent browser CSS, no crop, top-left alignment, and the dimensions below. Leave **Shutdown source when not visible** and **Refresh browser when scene becomes active** off to preserve the presenter's selection.
+2. Add a browser source named exactly **Turnier** at `<overlay origin>/tournament`. Use the default transparent browser CSS, no crop, top-left alignment, and the dimensions below. Leave **Shutdown source when not visible** and **Refresh browser when scene becomes active** off to preserve the presenter's selection.
 3. Add the existing **Webcam Group** in the upper right. Use **Bottom Bar Component** along the bottom for the taskbar, chat and clock. Keep chat's full transparent headroom. Set transforms on the new scene items only. Place Turnier above the background without any opaque backing behind the frame.
-4. Check the program output with the camera and a tall chat avatar before going live. The active source has a lime border, with a white frame when inactive or unavailable. The title bar and desktop buttons match other overlay windows. Use OBS **Interact** for keyboard and mouse controls.
+4. Use 60 fps for the browser source and enable **Control audio via OBS**. Route it to the intended stream and recording tracks. Rehearse monitoring separately and avoid capturing the same output through desktop audio. The overlay checks stream status and Program activity via the configured OBS WebSocket. A renamed input will prevent automatic playback.
+5. Check the program output with the camera and a tall chat avatar before going live. The active source has a lime border, with a white frame when inactive or unavailable. The title bar and desktop buttons match other overlay windows. Use OBS **Interact** for keyboard and mouse controls.
 
 | Canvas | Turnier size and origin | Webcam reservation | Bottom bar reservation |
 | --- | --- | --- | --- |
@@ -26,18 +27,30 @@ Use the canvas row even when OBS rescales the output. For a native 1080p canvas,
 | ↑ / ↓ | Browse the preceding or following round without advancing the tournament |
 | Click a pairing or press Z | Focus the clicked or selected match in the tree |
 | F | Focus the final |
-| Enter or click the focused pairing again | Hold the large matchup for discussion |
+| Enter or click the focused pairing again | Hold the large matchup, showing any already published result. From a recap, Enter returns to the anonymous matchup |
 | ← / → | Previous or next contested pairing in that round, skipping byes and stopping at either end. Stay in discussion mode if already there |
+| O | Introduce the selected contest with Opening and hold both portraits anonymously, even for an already published result |
+| J | Show both journeys for the selected final, including byes and previous results. Use F then J, then Enter |
+| 1 / 2 / 3 | Select quick, normal (default) or dramatic pacing before playback. The choice lasts until changed or reloaded |
+| P | Play the selected published score and any stored decision. Ignore repeated presses while playing |
 | Wheel or + / − | Zoom at the pointer or center, up to 6× |
 | Drag when zoomed | Pan within the board |
 
 The full tree is for orientation. Use A for larger portraits in a crowded preliminary, then focus or open a pairing. Gold paths mark published winners and byes. The destination stays pending until advancement. A question mark means an unresolved slot. The round grid uses published vote counts. The discussion view shows both percentages when defined, the saved outcome and only that match's eligible credits. A 0–0 has no percentage. **Münze werfen** is a waiting state.
 
-The source never publishes, tosses, plays cues or advances. A held pairing stays selected when a decision arrives. Reconnecting and reactivating reload the public snapshot silently. A fresh page or new year starts at the whole tree. During an outage the window suppresses stale results. Each portrait belongs to one edition and entrant. The adjacent contested pairings preload during focus and discussion. If an image takes over 300 ms, the local **VERMISST** poster fills its space until it loads. A failed request or 10-second timeout retries after 1, 2 and 4 seconds. A reconnect or returning to the source lets failed portraits try again without refreshing loaded ones.
+### Live reveals and replay
+
+1. Select the match and press O. For the final, use J to open the recap. The finalist's own score is first in each row. Hold for discussion as long as needed.
+2. Trigger the authorized **reveal** separately. Publication is immediate. The read-only source animates a confirmed individual transition only while holding that exact match on Program during a stream. The count takes 0.95, 2.05 or 3.85 seconds. Both bars run from the same clock. A winner's gold route follows the published feeder edge, leaving the actual bracket slots untouched.
+3. For **Münze werfen**, wait for the separate authorized **coin** decision. A 0–0 has no percentage. A decision received during counting waits for the scores to settle. Coin always runs at the recorded speed. The first face belongs to the first slot and the second face to the second slot. Only the server's winner determines the landing.
+4. The final winner remains anonymous until **crown**. Hold the final to see the trophy, creator, archived week and next year's chat-size Twitch emote preview. Use T or Escape to exit. Nothing selects another pairing or advances or opens a round.
+5. After bulk publication or a missed event, use O then P to reenact the published result. P alone also works. A decided tie replays the saved toss automatically. A pending tie still waits. A crowned final includes the celebration. Replay never calls an organizer endpoint. Manual playback is silent off stream.
+
+The source drops pending cues on navigation, loss of Program, hidden source, disconnect or failed read. Reconnecting and reactivating reload the public snapshot silently. A fresh page or new year starts at the whole tree. During an outage the window suppresses stale results. Each portrait belongs to one edition and entrant. The adjacent contested pairings preload during focus and discussion. If an image takes over 300 ms, the local **VERMISST** poster fills its space until it loads. A failed request or 10-second timeout retries after 1, 2 and 4 seconds. A reconnect or returning to the source lets failed portraits try again without refreshing loaded ones.
 
 ## Integration and rehearsal
 
-- BMB-411 can consume the provider's confirmed transitions and use the reserved heading, portrait, center, score and credit regions in `Matchup.vue`. Keep both credit lines in the grid and the decision pinned to the selected match.
+- BMB-411 uses [usePresentation](../../src/components/tournament/presentation.ts) for the held selection, confirmed transitions and presentation keys. [Timing](../../src/components/tournament/reveal.ts) uses the 48 kHz Coin WAV with launch at 235 ms and contacts at 2005, 2160, 2330 and 2465 ms. [Sound](../../src/components/tournament/sound.ts) schedules Web Audio two frames ahead of the visual deadlines to compensate for the measured OBS browser track delay at 60 fps. Check the recording again if the audio path changes. Opening, Result and Champion are the pack MP3s. Voting stays on the reminder source.
 - BMB-412 can bind presentation actions in `useNavigation` independently of the trusted organizer transport. Scene changes and presentation keys have no publication authority.
 - [BMB-409 voting reminders](voting-reminders.md) use a separate **Toasty Voting Reminder** browser source at `/tournament-reminder`. Keep `/poll` available for Twitch polls.
 - Run `npm run test:tournament` with Node 24. Rehearse on isolated endpoints with a 52-entry draw, 20 preliminary contests and 12 byes. Check both halves, a pending slot, a 0–0, a stored coin, a normal result and a crowned final. Hide and show the source after updates. Compare portrait, bar and credit bounds before and after the longest names. Check live camera, chat, audio and physical controls separately in BMB-413.
