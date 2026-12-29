@@ -20,9 +20,15 @@ let reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null;
 const isConnecting = ref(false);
 const reconnectDelay = 5000;
 const maxReconnectAttempts = 5;
+let continuousReaders = 0;
 let reconnectAttempts = 0;
 
-export function useEventStreamComposable() {
+export function useEventStreamComposable(options?: { retryIndefinitely?: boolean }) {
+  if (options?.retryIndefinitely) {
+    onMounted(() => continuousReaders++);
+    onBeforeUnmount(() => continuousReaders--);
+  }
+
   function removeAllEventSourceListeners() {
     if (!eventSource) {
       return;
@@ -47,17 +53,21 @@ export function useEventStreamComposable() {
     }
     isConnecting.value = false;
 
-    if (reconnectAttempts >= maxReconnectAttempts) {
+    if (reconnectAttempts >= maxReconnectAttempts && !continuousReaders) {
       // eslint-disable-next-line no-alert
       window.alert('Connection to the event stream failed five times!');
       reconnectAttempts = 0;
       return;
     }
+    // A long outage must not block tournament polling or permanently disable this reader.
+    const delay = reconnectAttempts >= maxReconnectAttempts
+      ? 30_000
+      : reconnectDelay;
 
     reconnectTimeoutId = setTimeout(() => {
       reconnectTimeoutId = null;
       eventSourceSetup();
-    }, reconnectDelay);
+    }, delay);
   }
 
   function eventSourceSetup() {
@@ -152,13 +162,24 @@ export function useEventStreamComposable() {
         eventBus.dispatchEvent(new CustomEvent('toasterei.wheel.shared-spin', { detail }));
       });
 
+      addEventSourceListener('toasterei.tournament.changed', (event) => {
+        try {
+          const detail: unknown = JSON.parse(event.data);
+          eventBus.dispatchEvent(new CustomEvent('toasterei.tournament.changed', { detail }));
+        } catch {
+          // A malformed hint cannot be trusted. The periodic read will reconcile.
+        }
+      });
+
       eventSource.onopen = () => {
+        eventBus.dispatchEvent(new CustomEvent('eventstream.open'));
         console.info('[EventStream] Connection established');
         isConnecting.value = false;
         reconnectAttempts = 0;
       };
 
       eventSource.onerror = (error: Event) => {
+        eventBus.dispatchEvent(new CustomEvent('eventstream.disconnected'));
         console.error('[EventStream] Error:', {
           type: error.type,
           eventPhase: error.eventPhase,
