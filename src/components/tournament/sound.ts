@@ -12,9 +12,13 @@ const gains = {
   champion: 0.62,
 };
 
+// The rerouted OBS browser track trailed the rendered contacts by two
+// frames in a 60 fps recording. Schedule against the same visual deadline.
+const audioLeadMs = 1000 / 30;
+
 export function createSoundtrack() {
   const buffers = new Map<Cue, AudioBuffer>();
-  const playing = new Set<AudioBufferSourceNode>();
+  const playing = new Map<AudioBufferSourceNode, GainNode>();
   const context = new AudioContext({ latencyHint: 'interactive' });
   for (const [cue, file] of Object.entries(files)) {
     void fetch(`/audio/tournament/${file}`)
@@ -36,13 +40,16 @@ export function createSoundtrack() {
     gain.gain.value = gains[cue];
     source.connect(gain).connect(context.destination);
     source.onended = () => playing.delete(source);
-    playing.add(source);
-    source.start(context.currentTime + Math.max(0, at - performance.now()) / 1000);
+    playing.set(source, gain);
+    source.start(context.currentTime + Math.max(0, at - performance.now() - audioLeadMs) / 1000);
   }
 
   function stop() {
-    for (const source of playing) {
-      source.stop();
+    const now = context.currentTime;
+    for (const [source, gain] of playing) {
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.015);
+      source.stop(now + 0.015);
     }
     playing.clear();
   }

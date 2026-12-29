@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { createVotingReminders } from '@/services/voting-reminder.service';
 import { useEventStreamComposable } from './event-stream.composable';
 import { useOverlayBlocker } from './overlay-occupancy.composable';
-import { useReminderObs } from './reminder-obs.composable';
+import { useTournamentObs } from './tournament-obs.composable';
 import { provideTournament } from './tournament.composable';
 
 export function useVotingReminder() {
@@ -27,7 +27,7 @@ export function useVotingReminder() {
     }
   });
 
-  const live = useReminderObs(reminders.remind);
+  const live = useTournamentObs('Toasty Voting Reminder', reminders.remind);
   const visibility = useDocumentVisibility();
   const connected = ref(false);
   const enabled = computed(() => live.value && connected.value && visibility.value === 'visible');

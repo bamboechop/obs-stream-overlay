@@ -80,7 +80,7 @@ export function frameAt(plan: Sequence, now: number) {
     progress: progress * progress * (3 - 2 * progress),
     tossMs: plan.toss === undefined || now < plan.toss
       ? undefined
-      : now - plan.toss,
+      : Math.min(2465, now - plan.toss),
     won: plan.won === undefined
       ? plan.crown !== undefined
       : now >= plan.won,

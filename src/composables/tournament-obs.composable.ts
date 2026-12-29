@@ -1,9 +1,7 @@
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
-const sourceName = 'Toasty Voting Reminder';
-
-export function useReminderObs(trigger: () => void) {
+export function useTournamentObs(sourceName: string, remind?: () => void) {
   const onAir = ref(false);
   let current: OBSWebSocket | undefined;
   let retry: number | undefined;
@@ -42,7 +40,7 @@ export function useReminderObs(trigger: () => void) {
     // OBS 5.7 broadcasts the contents of eventData directly, despite the nested library type.
     obs.on('CustomEvent', (event) => {
       if (current === obs && onAir.value && 'action' in event && event.action === 'tournament.remind') {
-        trigger();
+        remind?.();
       }
     });
     try {
