@@ -1,8 +1,10 @@
 <template>
   <div
     class="viewport"
-    :class="{ dragging, zoomed: position.zoom > 1 }">
+    :class="{ dragging, zoomed: position.zoom > 1 }"
+    :style="{ width: `${width}px`, height: `${height}px` }">
     <div
+      :key="layoutKey(view, selected.round)"
       class="board"
       :style="{ transform: `translate(${width / 2}px, ${height / 2}px) scale(${position.zoom}) translate(${-position.x}px, ${-position.y}px)` }">
       <svg
@@ -93,7 +95,7 @@ import type { Box, Snapshot, View } from './bracket';
 import type { TournamentMatch, TournamentResult } from '@/services/tournament.service';
 import { CircleHelp, Coins, SkipForward, Trophy } from '@lucide/vue';
 import { computed } from 'vue';
-import { height, matchName, paths, width } from './bracket';
+import { height, layoutKey, matchName, paths, width } from './bracket';
 import Portrait from './Portrait.vue';
 
 const { boxes, view, results, position, dragging, selected, state, last } = defineProps<{
@@ -108,7 +110,7 @@ const { boxes, view, results, position, dragging, selected, state, last } = defi
 }>();
 defineEmits<{ choose: [match: TournamentMatch] }>();
 const sides = ['first', 'second'] as const;
-const lines = computed(() => paths(boxes).sort((a, b) => Number(a.known) - Number(b.known)));
+const lines = computed(() => paths(boxes, results).sort((a, b) => Number(a.known) - Number(b.known)));
 
 function isWinner(match: TournamentMatch, side: typeof sides[number]) {
   const id = match[side].entryId;
@@ -118,8 +120,8 @@ function isWinner(match: TournamentMatch, side: typeof sides[number]) {
 
 <style scoped>
 .viewport, .board {
-  width: 1840px;
-  height: 1060px;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   touch-action: none;
 }
@@ -224,9 +226,9 @@ function isWinner(match: TournamentMatch, side: typeof sides[number]) {
   .viewport:not(.dragging) .board {
     transition: transform 420ms cubic-bezier(.22,.75,.22,1);
   }
-  path { transition: d 420ms; }
-  .pair {
-    transition: left 420ms, top 420ms, width 420ms, height 420ms;
-  }
+  .board { animation: layout-in 160ms ease-out; }
+}
+@keyframes layout-in {
+  from { opacity: 0; }
 }
 </style>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
 import { nextTick, shallowRef } from 'vue';
-import { camera, height, matchName, pairings, paths, roundLayout, treeLayout, width } from '../../src/components/tournament/bracket.ts';
+import { adjacent, camera, height, layoutKey, matchName, pairings, paths, roundLayout, treeLayout, width } from '../../src/components/tournament/bracket.ts';
 import { useNavigation } from '../../src/components/tournament/navigation.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
 
@@ -72,11 +72,11 @@ it('keeps the fixed tree, halves, and every round on stage for 2–53 entrants',
     assert.ok(Math.abs(tree.at(-1).x - width / 2) < 0.001);
     assert.equal(tree.at(-1).y, height / 2);
     assert.equal(state.matches.filter(match => !match.bye).length, size - 1);
-    assert.equal(paths(tree).length, tree.length - 1);
+    assert.equal(paths(tree, new Map()).length, tree.length - 1);
     for (const side of ['left', 'right']) {
       const half = treeLayout(state, side);
       checkLayout(half);
-      assert.equal(paths(half).length, half.length - 1);
+      assert.equal(paths(half, new Map()).length, half.length - 1);
       assert.ok(half.every(box => box.match.side === side || box.match.side === 'final'));
     }
     for (let round = 1; round <= state.matches.at(-1).round; round++) {
@@ -87,11 +87,76 @@ it('keeps the fixed tree, halves, and every round on stage for 2–53 entrants',
 
 it('distinguishes known bye paths from unseen decisions in a crowded preliminary', () => {
   const state = draw(52);
-  const links = paths(treeLayout(state));
+  const links = paths(treeLayout(state), new Map());
   assert.equal(links.filter(edge => edge.known).length, 12);
   assert.equal(pairings(state, 1).length, 20);
   assert.equal(matchName(state.matches.at(-2), 6), 'Halbfinale B');
   assert.equal(matchName(state.matches.at(-1), 6), 'Finale');
+});
+
+it('colours a published path before Advance, without filling a future slot', () => {
+  const state = draw(52);
+  const tree = treeLayout(state);
+  const [contest, tied] = pairings(state, 1);
+  const results = new Map([
+    [
+      contest.id,
+      { winnerEntryId: contest.first.entryId },
+    ],
+    [
+      tied.id,
+      { winnerEntryId: null },
+    ],
+  ]);
+  const links = paths(tree, results);
+  assert.equal(links.filter(edge => edge.known).length, 13);
+  assert.equal(links.find(edge => edge.id === contest.id).known, true);
+  assert.equal(links.find(edge => edge.id === tied.id).known, false);
+  const slots = state.matches.flatMap(match => [match.first, match.second]);
+  assert.equal(slots.find(slot => slot.fromMatchId === contest.id).entryId, null);
+});
+
+it('keeps focus on a visible bye when the only contest is in the other half', () => {
+  const state = draw(33);
+  const nav = useNavigation(shallowRef(state));
+  const half = nav.selected.value.side === 'left'
+    ? 'right'
+    : 'left';
+  nav.key({
+    key: half[0],
+    preventDefault() {},
+  });
+  const visible = nav.boxes.value.map(box => box.match.id);
+  nav.key({
+    key: 'z',
+    preventDefault() {},
+  });
+  assert.equal(nav.selected.value.side, half);
+  assert.equal(nav.selected.value.bye, true);
+  assert.ok(visible.includes(nav.selected.value.id));
+});
+
+it('keeps one camera for tree and focus, but replaces the board on every reflow', () => {
+  const tree = layoutKey('tree', 1);
+  assert.equal(layoutKey('focus', 1), tree);
+  assert.equal(layoutKey('focus', 6), tree);
+  const boards = [
+    tree,
+    layoutKey('left', 1),
+    layoutKey('right', 1),
+    layoutKey('round', 1),
+    layoutKey('round', 2),
+  ];
+  assert.equal(new Set(boards).size, boards.length);
+});
+
+it('uses the same contested neighbours for preloading and presentation', () => {
+  const state = draw(52);
+  const list = pairings(state, 1);
+  for (const [index, match] of list.entries()) {
+    assert.equal(adjacent(state, match, -1), list[index - 1]);
+    assert.equal(adjacent(state, match, 1), list[index + 1]);
+  }
 });
 
 it('bounds drag and zoom, skips byes, supports manual focus and holds through recovery', async () => {

@@ -2,7 +2,7 @@ import type { Ref } from 'vue';
 import type { Snapshot, View } from './bracket.ts';
 import type { TournamentMatch } from '@/services/tournament.service';
 import { computed, ref, watch } from 'vue';
-import { camera, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
+import { adjacent, camera, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
 
 export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
   const view = ref<View>('tree');
@@ -31,7 +31,8 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
       return;
     }
     if ((next === 'left' || next === 'right') && target.side !== next) {
-      target = pairings(snapshot.value, round.value).find(match => match.side === next) ?? target;
+      const visible = snapshot.value.matches.filter(match => match.round === round.value && match.side === next);
+      target = visible.find(match => !match.bye) ?? visible[0] ?? target;
     }
     selectedId.value = target.id;
     view.value = next;
@@ -55,15 +56,11 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     }
   }
 
-  function step(direction: number) {
-    if (!snapshot.value) {
+  function step(direction: -1 | 1) {
+    if (!snapshot.value || !selected.value) {
       return;
     }
-    const list = pairings(snapshot.value, round.value);
-    const ordered = direction > 0
-      ? list
-      : list.reverse();
-    const target = ordered.find(match => direction * (match.position - (selected.value?.position ?? 0)) > 0);
+    const target = adjacent(snapshot.value, selected.value, direction);
     if (target) {
       show(view.value === 'match'
         ? 'match'

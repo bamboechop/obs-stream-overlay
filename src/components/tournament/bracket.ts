@@ -1,10 +1,21 @@
 import type { DeepReadonly } from 'vue';
-import type { TournamentMatch, TournamentSnapshot } from '@/services/tournament.service';
+import type { TournamentMatch, TournamentResult, TournamentSnapshot } from '@/services/tournament.service';
 
 export type Snapshot = DeepReadonly<TournamentSnapshot>;
 export type View = 'tree' | 'left' | 'right' | 'round' | 'focus' | 'match';
 export const width = 1840;
 export const height = 1060;
+
+// Reuse the board for camera movement only. A different layout must not
+// interpolate the same cards between unrelated positions.
+export function layoutKey(view: View, round: number) {
+  if (view === 'round') {
+    return `round-${round}`;
+  }
+  return view === 'focus'
+    ? 'tree'
+    : view;
+}
 
 export function roundName(round: number, last: number) {
   return [
@@ -28,6 +39,13 @@ export function matchName(match: TournamentMatch, last: number) {
 
 export function pairings(state: Snapshot, round: number) {
   return state.matches.filter(match => match.round === round && !match.bye);
+}
+
+export function adjacent(state: Snapshot, match: TournamentMatch, direction: -1 | 1) {
+  const list = pairings(state, match.round);
+  return direction === 1
+    ? list.find(item => item.position > match.position)
+    : list.reverse().find(item => item.position < match.position);
 }
 
 export interface Box {
@@ -69,7 +87,7 @@ export function treeLayout(state: Snapshot, half?: 'left' | 'right'): Box[] {
 }
 
 // Use the published edges even when one side has already advanced via a bye.
-export function paths(boxes: Box[]) {
+export function paths(boxes: Box[], results: ReadonlyMap<string, TournamentResult>) {
   const byId = new Map(boxes.map(box => [box.match.id, box]));
   return boxes.flatMap(to => [to.match.first, to.match.second].flatMap((slot) => {
     const from = slot.fromMatchId && byId.get(slot.fromMatchId);
@@ -80,7 +98,7 @@ export function paths(boxes: Box[]) {
     return [
       {
         id: from.match.id,
-        known: !!slot.entryId,
+        known: !!slot.entryId || !!results.get(from.match.id)?.winnerEntryId,
         d: `M${from.x} ${from.y} H${mid} V${to.y} H${to.x}`,
       },
     ];
