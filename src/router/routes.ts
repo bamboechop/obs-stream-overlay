@@ -16,7 +16,7 @@ import ScrollEmotesView from '@/views/ScrollEmotesView.vue';
 import ShowToastyView from '@/views/ShowToastyView.vue';
 import TimerView from '@/views/TimerView.vue';
 import ToastereiWheelView from '@/views/ToastereiWheelView.vue';
-import TrackmaniaTrackProgressView from '@/views/TrackmaniaTrackProgressView.vue'
+import TrackmaniaTrackProgressView from '@/views/TrackmaniaTrackProgressView.vue';
 import TwitchCallbackView from '@/views/TwitchCallbackView.vue';
 import WebcamView from '@/views/WebcamView.vue';
 
@@ -105,6 +105,12 @@ export const routes: RouteRecordRaw[] = [
     component: ToastereiWheelView,
     name: 'Toasterei Wheel Spin',
     path: '/toasterei-wheel-spin',
+  },
+  {
+    component: () => import('@/views/TournamentView.vue'),
+    name: 'Toasty des Jahres',
+    path: '/tournament',
+    meta: { readOnlyObs: true },
   },
   {
     component: TrackmaniaTrackProgressView,
