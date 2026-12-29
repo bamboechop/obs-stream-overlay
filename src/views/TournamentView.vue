@@ -1,0 +1,143 @@
+<template>
+  <div
+    class="flex h-dvh w-dvw items-center justify-center overflow-hidden"
+    lang="de">
+    <WindowFrame
+      :active="active && available && !!snapshot"
+      class="tournament"
+      icon-path="/modern/programs/toasty.icon.webp"
+      :style="{ transform: `scale(${Math.min(windowWidth / 1920, windowHeight / 1260)})` }"
+      :title="`Toasty des Jahres${snapshot ? ` ${snapshot.year}` : ''}`">
+      <main>
+        <template v-if="available && snapshot && selected">
+          <Matchup
+            v-if="view === 'match'"
+            :last
+            :match="selected"
+            :result="results.get(selected.id)"
+            :state="snapshot" />
+          <template v-else>
+            <header>
+              <h1>{{ heading }}</h1>
+              <span class="phase">
+                <span
+                  v-if="view !== 'round' || round !== snapshot.currentRound"
+                  class="text-white/65">{{ roundName(snapshot.currentRound, last) }}</span>
+                {{ phases[snapshot.phase] }}
+              </span>
+            </header>
+            <Bracket
+              :boxes
+              :dragging
+              :last
+              :position
+              :results
+              :selected
+              :state="snapshot"
+              :view
+              @choose="choose"
+              @lostpointercapture="up"
+              @pointercancel="up"
+              @pointerdown="down"
+              @pointermove="move"
+              @pointerup="up"
+              @wheel.prevent="wheel" />
+          </template>
+        </template>
+        <p
+          v-else
+          class="grid h-full place-items-center text-5xl text-white/70">
+          {{ available ? 'Noch kein Turnier veröffentlicht' : 'Turnier gerade nicht verfügbar' }}
+        </p>
+      </main>
+    </WindowFrame>
+  </div>
+</template>
+
+<script lang="ts" setup>
+import { useEventListener, useWindowSize } from '@vueuse/core';
+import { computed, ref } from 'vue';
+import WindowFrame from '@/components/desktop/WindowFrame.vue';
+import { matchName, roundName } from '@/components/tournament/bracket';
+import Bracket from '@/components/tournament/Bracket.vue';
+import Matchup from '@/components/tournament/Matchup.vue';
+import { useNavigation } from '@/components/tournament/navigation';
+import { provideTournament } from '@/composables/tournament.composable';
+
+const { width: windowWidth, height: windowHeight } = useWindowSize();
+const { snapshot, available, resync } = provideTournament();
+const { view, selected, last, round, boxes, position, dragging, choose, key, wheel, down, move, up } = useNavigation(snapshot);
+const results = computed(() => new Map(snapshot.value?.results.map(result => [result.matchId, result])));
+const phases = {
+  ready: 'Vor dem Start',
+  open: 'Abstimmung offen',
+  closed: 'Abstimmung beendet',
+  partial: 'Erste Ergebnisse',
+  revealed: 'Ergebnisse',
+  crowned: 'Turnier beendet',
+};
+const heading = computed(() => {
+  switch (view.value) {
+    case 'left': return 'Linke Hälfte';
+    case 'right': return 'Rechte Hälfte';
+    case 'round': return roundName(round.value, last.value);
+    case 'focus': return selected.value && matchName(selected.value, last.value);
+    default: return 'Der Weg ins Finale';
+  }
+});
+
+// OBS browser sources can stay mounted and visible to the document while off air.
+const active = ref(true);
+useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
+  active.value = event.detail.active;
+  if (active.value) {
+    void resync();
+  }
+});
+useEventListener(window, 'obsSourceVisibleChanged', (event: CustomEvent<{ visible: boolean }>) => {
+  if (event.detail.visible) {
+    void resync();
+  }
+});
+useEventListener(window, 'keydown', key);
+useEventListener(window, 'pointerup', up);
+useEventListener(window, 'blur', up);
+</script>
+
+<style scoped>
+.tournament {
+  width: 1920px;
+  height: 1260px;
+  font-size: 26px;
+  line-height: 36px;
+  flex-shrink: 0;
+}
+main {
+  background: #0e0e10;
+  border-radius: 3px;
+  color: white;
+  user-select: none;
+  flex: 1;
+  padding: 0 35px;
+}
+header {
+  display: flex;
+  height: 120px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px 0 62px;
+}
+h1 {
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.phase {
+  display: flex;
+  gap: 32px;
+  font-size: 30px;
+  font-weight: 600;
+  color: #c3df38;
+}
+</style>

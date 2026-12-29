@@ -107,6 +107,11 @@ export const routes: RouteRecordRaw[] = [
     path: '/toasterei-wheel-spin',
   },
   {
+    component: () => import('@/views/TournamentView.vue'),
+    name: 'Toasty des Jahres',
+    path: '/tournament',
+  },
+  {
     component: TrackmaniaTrackProgressView,
     name: 'Trackmania Track Progress Component',
     path: '/tm-track-progress',
