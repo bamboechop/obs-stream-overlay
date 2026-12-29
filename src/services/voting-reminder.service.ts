@@ -1,0 +1,197 @@
+import type { TournamentSnapshot } from './tournament.service';
+
+type Snapshot = Pick<TournamentSnapshot, 'year' | 'currentRound' | 'phase'> & {
+  matches: readonly TournamentSnapshot['matches'][number][];
+};
+
+type Slide = { id: string; first: string; second: string } | { id: 'prize' };
+
+export interface VotingNotice {
+  year: number;
+  round: string;
+  kind: 'open' | 'close' | 'reminder';
+  slide?: Slide;
+}
+
+function roundName(state: Snapshot) {
+  const remaining = Math.max(...state.matches.map(match => match.round)) - state.currentRound;
+  return [
+    'Finale',
+    'Halbfinale',
+    'Viertelfinale',
+    'Achtelfinale',
+  ][remaining] ?? `Runde ${state.currentRound}`;
+}
+
+function slidesFor(state: Snapshot) {
+  const slides: Slide[] = [];
+  for (const match of state.matches) {
+    const first = match.first.entryId;
+    const second = match.second.entryId;
+    if (match.round !== state.currentRound || match.bye || !first || !second) {
+      continue;
+    }
+    slides.push({ id: match.id, first, second });
+    if (match.side === 'final') {
+      slides.push({ id: 'prize' });
+    }
+  }
+  return slides;
+}
+
+const ordinaryDuration = 20_000;
+const rotationInterval = 5000;
+
+function savedCursor(key: string) {
+  try {
+    const saved = Number(window.localStorage.getItem(key));
+    if (Number.isSafeInteger(saved) && saved >= 0) {
+      return saved;
+    }
+  } catch {
+    // Browser storage is optional.
+  }
+  return 0;
+}
+
+export function createVotingReminders(
+  render: (notice: VotingNotice | null, audible: boolean) => void,
+  random = Math.random,
+) {
+  let state: Snapshot | null = null;
+  let roundKey = '';
+  let slides: Slide[] = [];
+  let cursor = 0;
+  let active: VotingNotice | null = null;
+  let blockedUntil = 0;
+  let adUntil = 0;
+  let periodic: ReturnType<typeof setTimeout> | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  let rotation: ReturnType<typeof setInterval> | undefined;
+
+  function schedule() {
+    clearTimeout(periodic);
+    if (state?.phase === 'open' && slides.length) {
+      periodic = setTimeout(() => {
+        if (!remind()) {
+          schedule();
+        }
+      }, (20 + 10 * random()) * 60_000);
+    }
+  }
+
+  function dismiss() {
+    clearTimeout(expiry);
+    clearInterval(rotation);
+    active = null;
+    render(null, false);
+  }
+
+  function finish() {
+    dismiss();
+    schedule();
+  }
+
+  function nextSlide() {
+    const slide = slides[cursor];
+    cursor = (cursor + 1) % slides.length;
+    try {
+      window.localStorage.setItem(roundKey, String(cursor));
+    } catch {
+      // Storage can be disabled or full. Keep rotating in memory.
+    }
+    return slide;
+  }
+
+  function show(kind: VotingNotice['kind'], duration: number, audible = false) {
+    if (!state || active || Date.now() < blockedUntil) {
+      return false;
+    }
+    clearTimeout(periodic);
+    active = {
+      year: state.year,
+      round: roundName(state),
+      kind,
+    };
+    // Let dismissal win over a simultaneous fifth slide at 20 s.
+    expiry = setTimeout(finish, duration);
+    if (kind === 'reminder') {
+      active.slide = nextSlide();
+      if (slides.length > 1) {
+        rotation = setInterval(() => {
+          if (active) {
+            active = {
+              ...active,
+              slide: nextSlide(),
+            };
+            render(active, false);
+          }
+        }, rotationInterval);
+      }
+    }
+    render(active, audible);
+    return true;
+  }
+
+  function remind() {
+    return state?.phase === 'open' && slides.length > 0 && Date.now() >= adUntil
+      && show('reminder', ordinaryDuration, true);
+  }
+
+  return {
+    remind,
+    // A snapshot can arm the timer, but only a confirmed BMB-415 transition can announce.
+    update(next: Snapshot | null) {
+      if (state === next) {
+        return;
+      }
+      dismiss();
+      state = next;
+      if (state) {
+        const key = `tournament-reminder:next:${state.year}:${state.currentRound}`;
+        if (key !== roundKey) {
+          roundKey = key;
+          cursor = savedCursor(key);
+        }
+        slides = slidesFor(state);
+        cursor %= slides.length || 1;
+      }
+      schedule();
+    },
+    announce(action: 'open' | 'close') {
+      const expected = action === 'open'
+        ? 'open'
+        : 'closed';
+      if (state?.phase === expected) {
+        show(action, 8000);
+      }
+    },
+    blockUntil(until: number) {
+      blockedUntil = Math.max(blockedUntil, until);
+      if (active) {
+        finish();
+      }
+    },
+    ad(startedAt: number, seconds: number) {
+      const end = startedAt + seconds * 1000;
+      const deadline = end + 10_000;
+      const now = Date.now();
+      if (!Number.isFinite(end) || seconds <= 0 || end <= now || deadline <= adUntil) {
+        return;
+      }
+      adUntil = deadline;
+      if (state?.phase !== 'open' || !slides.length) {
+        return;
+      }
+      // A break can start mid-cue. Keep the current pairing and stop the sound immediately.
+      if (active?.kind === 'reminder') {
+        render(active, false);
+        clearTimeout(expiry);
+        expiry = setTimeout(finish, deadline - now);
+      } else {
+        dismiss();
+        show('reminder', deadline - now);
+      }
+    },
+  };
+}

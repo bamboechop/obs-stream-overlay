@@ -50,8 +50,9 @@ import type {
   TwitchEventSubNotificationChannelPollProgressEventDto,
 } from '@/common/interfaces/event-stream.interface';
 import { Square, SquareCheckBig, Timer, Users } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
+import { useOverlayOccupancy } from '@/composables/overlay-occupancy.composable';
 import PollOption from './PollOption.vue';
 
 type TwitchEventSubNotificationChannelPoll
@@ -62,10 +63,12 @@ type TwitchEventSubNotificationChannelPoll
 // Constants for better maintainability
 const ANIMATION_DURATION = 500;
 const POLL_DISPLAY_DURATION = 5000;
+const POLL_END_GRACE_MS = 5000;
 const COUNTDOWN_INTERVAL = 1000;
 
 const { on } = useEventStreamComposable();
 const currentPoll = ref<TwitchEventSubNotificationChannelPoll | null>(null);
+useOverlayOccupancy(() => !!currentPoll.value);
 const amountOfVotes = ref<number>(0);
 const remainingTime = ref<number>(0);
 let countdownInterval: number | null = null;
@@ -278,6 +281,24 @@ function clearCountdownInterval() {
   }
 }
 
+// A lost end event must not keep the poll and its occupancy heartbeat alive.
+// Progress uses the original deadline. A real result gets its own full display time.
+watch(currentPoll, (poll, _, onCleanup) => {
+  if (!poll) {
+    return;
+  }
+  let delay = POLL_DISPLAY_DURATION;
+  if (!('status' in poll)) {
+    const remaining = Date.parse(poll.ends_at) - Date.now();
+    delay = Math.max(0, (remaining || 0) + POLL_END_GRACE_MS);
+  }
+  const timer = window.setTimeout(() => {
+    clearCountdownInterval();
+    currentPoll.value = null;
+  }, delay);
+  onCleanup(() => window.clearTimeout(timer));
+}, { flush: 'sync' });
+
 function stopAllAnimations() {
   if (animationFrameId) {
     cancelAnimationFrame(animationFrameId);
@@ -363,7 +384,7 @@ onMounted(() => {
 
     clearCountdownInterval();
     countdownInterval = window.setInterval(() => {
-      remainingTime.value--;
+      remainingTime.value = Math.max(0, remainingTime.value - 1);
       if (remainingTime.value <= 0) {
         clearCountdownInterval();
       }
@@ -371,12 +392,18 @@ onMounted(() => {
   });
 
   const progressCleanup = on<TwitchEventSubNotificationChannelPollProgressEventDto>('channel.poll.progress', (data) => {
+    if (pollEnded.value && currentPoll.value?.id === data.id) {
+      return;
+    }
     currentPoll.value = data;
     amountOfVotes.value = calculateTotalVotes(data.choices);
     debouncedUpdateDisplayedVotesAndPercent(data.choices, amountOfVotes.value);
   });
 
   const endCleanup = on<TwitchEventSubNotificationChannelPollEndEventDto>('channel.poll.end', (data) => {
+    if (currentPoll.value && currentPoll.value.id !== data.id) {
+      return;
+    }
     amountOfVotes.value = calculateTotalVotes(data.choices);
     currentPoll.value = data;
     remainingTime.value = 0;
@@ -384,10 +411,6 @@ onMounted(() => {
     clearCountdownInterval();
 
     playPollEndSound();
-
-    window.setTimeout(() => {
-      currentPoll.value = null;
-    }, POLL_DISPLAY_DURATION);
   });
 
   // Store cleanup functions
