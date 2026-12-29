@@ -56,13 +56,16 @@
 
 <script lang="ts" setup>
 import { useEventListener, useWindowSize } from '@vueuse/core';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue';
 import WindowFrame from '@/components/desktop/WindowFrame.vue';
-import { matchName, roundName } from '@/components/tournament/bracket';
+import { adjacent, matchName, roundName } from '@/components/tournament/bracket';
 import Bracket from '@/components/tournament/Bracket.vue';
 import Matchup from '@/components/tournament/Matchup.vue';
 import { useNavigation } from '@/components/tournament/navigation';
+import { portraitRecovery } from '@/components/tournament/portrait';
+import { useEventStreamComposable } from '@/composables/event-stream.composable';
 import { provideTournament } from '@/composables/tournament.composable';
+import { tournamentImageUrl } from '@/services/tournament.service';
 
 const { width: windowWidth, height: windowHeight } = useWindowSize();
 const { snapshot, available, resync } = provideTournament();
@@ -86,16 +89,65 @@ const heading = computed(() => {
   }
 });
 
+// Warm the same archived URLs that the left/right keys will show, skipping byes.
+const neighbours = computed(() => {
+  const state = snapshot.value;
+  const match = selected.value;
+  if (!state || !match || (view.value !== 'match' && view.value !== 'focus')) {
+    return [];
+  }
+  return ([-1, 1] as const).flatMap((direction) => {
+    const next = adjacent(state, match, direction);
+    return [next?.first.entryId, next?.second.entryId].flatMap(id =>
+      id
+        ? [
+            tournamentImageUrl(import.meta.env.VITE_DIE_TOASTEREI_BASE_URL, state.year, id),
+          ]
+        : []);
+  });
+});
+const preloaded = new Map<string, HTMLImageElement>();
+watch(neighbours, (urls) => {
+  for (const url of preloaded.keys()) {
+    if (!urls.includes(url)) {
+      preloaded.delete(url);
+    }
+  }
+  for (const url of urls) {
+    if (!preloaded.has(url)) {
+      const image = new Image();
+      image.src = url;
+      preloaded.set(url, image);
+    }
+  }
+});
+
+const recovery = ref(0);
+provide(portraitRecovery, recovery);
+function recoverPortraits() {
+  recovery.value++;
+}
+const { on } = useEventStreamComposable();
+onBeforeUnmount(on('eventstream.open', recoverPortraits));
+useEventListener(window, 'online', recoverPortraits);
+useEventListener(document, 'visibilitychange', () => {
+  if (!document.hidden) {
+    recoverPortraits();
+  }
+});
+
 // OBS browser sources can stay mounted and visible to the document while off air.
 const active = ref(true);
 useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
   active.value = event.detail.active;
   if (active.value) {
+    recoverPortraits();
     void resync();
   }
 });
 useEventListener(window, 'obsSourceVisibleChanged', (event: CustomEvent<{ visible: boolean }>) => {
   if (event.detail.visible) {
+    recoverPortraits();
     void resync();
   }
 });

@@ -73,6 +73,14 @@ it('renders only published scores and credits for the selected matchup', async (
     assert.match(replay, /8 Stimmen 53 % Im Finale/);
     assert.match(replay, /von Toast/);
     assert.doesNotMatch(replay, /Keks|Pixel/);
+
+    votes.first = { votes: 5, percentage: 62.5 };
+    votes.second = { votes: 3, percentage: 37.5 };
+    const close = await render({
+      ...revealed,
+      results: [votes],
+    }, earlier, 2);
+    assert.match(close, /5 Stimmen 63 % Im Finale 3 Stimmen 37 %/);
   } finally {
     await vite.close();
   }

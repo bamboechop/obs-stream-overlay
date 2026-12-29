@@ -7,7 +7,7 @@
     <div class="duel">
       <div
         v-for="entry in entries"
-        :key="entry.side"
+        :key="`${state.year}:${entry.side}:${entry.id}`"
         class="entry">
         <Portrait
           :bye="match.bye"
@@ -22,7 +22,7 @@
               class="fill"
               :style="{ width: `${entry.score.percentage ?? 0}%` }"></div>
             <span>{{ entry.score.votes }} {{ entry.score.votes === 1 ? 'Stimme' : 'Stimmen' }}</span>
-            <b v-if="entry.score.percentage !== null">{{ Math.round(entry.score.percentage) }} %</b>
+            <b v-if="entry.percent !== null">{{ entry.percent }} %</b>
           </template>
         </div>
         <div class="credit">
@@ -111,6 +111,12 @@ const vFitName = { mounted: fitName, updated: fitName };
 const entries = computed(() => (['first', 'second'] as const).map((side) => {
   const id = match[side].entryId;
   const winner = !!id && result?.winnerEntryId === id;
+  const first = result?.first.percentage;
+  const percent = first == null
+    ? null
+    : side === 'first'
+      ? Math.round(first)
+      : 100 - Math.round(first);
   // Credits are local to the loss or crowned final, never an earlier win.
   const credit = final.value && winner && state.champion?.entryId === id
     ? state.champion
@@ -122,6 +128,7 @@ const entries = computed(() => (['first', 'second'] as const).map((side) => {
     side,
     winner,
     credit,
+    percent,
     score: result?.[side],
   };
 }));
