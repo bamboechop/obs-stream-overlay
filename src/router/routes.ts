@@ -117,6 +117,12 @@ export const routes: RouteRecordRaw[] = [
     path: '/tm-track-progress',
   },
   {
+    component: () => import('@/views/VotingReminderView.vue'),
+    name: 'Toasty Voting Reminder',
+    path: '/tournament-reminder',
+    meta: { readOnlyObs: true },
+  },
+  {
     component: TwitchCallbackView,
     name: 'Twitch Callback',
     path: '/twitch/callback',

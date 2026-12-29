@@ -4,6 +4,8 @@ Start with the [backend contract](https://github.com/bamboechop/die-toasterei/bl
 
 ## Read-only integration for BMB-409 through BMB-411
 
+See [Voting reminders](voting-reminders.md) for the independent browser source, audio setup and one-shot event. It mounts the same reader separately so hiding it leaves Twitch polls available.
+
 PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. Call it once in the future tournament scene root too. Child components can use this Vue setup code.
 
     const tournament = inject(tournamentKey)!

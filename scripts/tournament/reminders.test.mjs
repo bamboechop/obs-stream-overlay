@@ -1,0 +1,246 @@
+import assert from 'node:assert/strict';
+// eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
+import { it } from 'node:test';
+import { createTournamentSync } from '../../src/services/tournament.service.ts';
+import { createVotingReminders } from '../../src/services/voting-reminder.service.ts';
+import fixtures from './fixtures.json' with { type: 'json' };
+
+const final = fixtures.open;
+const match = final.matches[0];
+const open = {
+  ...final,
+  matches: [
+    { ...match, bye: true },
+    ...Array.from({ length: 5 }, (_, i) => ({
+      ...match,
+      id: String(i),
+      side: 'left',
+      first: { entryId: `a${i}` },
+      second: { entryId: `b${i}` },
+    })),
+    {
+      ...match,
+      side: 'right',
+      first: { entryId: null },
+    },
+    { ...match, round: 2 },
+  ],
+};
+
+function setup(t, random = 0) {
+  t.mock.timers.enable({
+    apis: ['Date', 'setTimeout', 'setInterval'],
+    now: 1_000_000,
+  });
+  const frames = [];
+  let cues = 0;
+  const reminders = createVotingReminders((frame, audible) => {
+    frames.push(frame);
+    cues += Number(audible);
+  }, () => random);
+  return {
+    reminders,
+    tick: ms => t.mock.timers.tick(ms),
+    current: () => frames.at(-1),
+    slides: () => frames.flatMap(frame => frame?.slide
+      ? [frame.slide.id]
+      : []),
+    cues: () => cues,
+  };
+}
+
+it('waits 20–30 minutes, rotates only playable matches and resets from dismissal', (t) => {
+  const { reminders, current, tick, cues, slides } = setup(t, 0.75);
+  const delay = 27.5 * 60_000;
+  reminders.update(open);
+  tick(delay - 1);
+  assert.equal(current(), null);
+  tick(1);
+  assert.equal(current().round, 'Halbfinale');
+  assert.equal(reminders.remind(), false);
+  for (let i = 1; i <= 3; i++) {
+    tick(5000);
+    assert.equal(current().slide.first, `a${i}`);
+  }
+  tick(5000);
+  assert.equal(current(), null);
+  assert.equal(cues(), 1);
+  tick(delay - 5000);
+  assert.equal(reminders.remind(), true);
+  tick(5000);
+  assert.deepEqual(slides(), ['0', '1', '2', '3', '4', '0']);
+  tick(15_000);
+  tick(delay - 1);
+  assert.equal(cues(), 2);
+  tick(1);
+  assert.equal(cues(), 3);
+});
+
+it('alternates the real final with the prize, even for a two-entry field', (t) => {
+  const { reminders, tick, slides, cues } = setup(t);
+  reminders.update(final);
+  reminders.remind();
+  tick(18_000);
+  assert.deepEqual(slides(), [match.id, 'prize', match.id, 'prize']);
+  assert.equal(cues(), 1);
+});
+
+it('preserves the next pairing across a silent recovery and resets for the next round', (t) => {
+  const { reminders, current, tick, slides, cues } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  tick(20_000);
+  reminders.update(null);
+  reminders.update({ ...open });
+  assert.equal(current(), null);
+  reminders.remind();
+  assert.deepEqual(slides(), ['0', '1', '2', '3', '4']);
+  reminders.update({ ...open, currentRound: 2 });
+  assert.equal(current(), null);
+  tick(20 * 60_000);
+  assert.equal(current().slide.id, match.id);
+  assert.equal(cues(), 3);
+});
+
+it('resumes the next pairing on a fresh source only for the same year and round', (t) => {
+  const saved = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: key => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value),
+    },
+  };
+  t.after(() => {
+    delete globalThis.window;
+  });
+  const { reminders, tick } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  tick(20_000);
+  reminders.update(null);
+
+  function restart(state) {
+    let frame;
+    const fresh = createVotingReminders((value) => {
+      frame = value;
+    });
+    fresh.update(state);
+    assert.equal(frame, null);
+    fresh.remind();
+    const id = frame.slide.id;
+    fresh.update(null);
+    return id;
+  }
+  assert.equal(restart(open), '4');
+  assert.equal(restart(open), '0');
+  assert.equal(restart({ ...open, year: open.year + 1 }), '0');
+  assert.equal(restart({ ...open, currentRound: 2 }), match.id);
+  assert.equal(restart(open), '1');
+  assert.equal(saved.size, 3);
+  for (const key of saved.keys()) {
+    saved.set(key, 'invalid');
+  }
+  assert.equal(restart(open), '0');
+});
+
+it('ignores expired breaks and does not repeat an ad on re-enable', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  reminders.ad(Date.now() - 65_000, 60);
+  assert.equal(current(), null);
+  const start = Date.now();
+  reminders.ad(start, 60);
+  tick(15_000);
+  reminders.update(null);
+  reminders.update(open);
+  reminders.ad(start, 60);
+  assert.equal(current(), null);
+  assert.equal(reminders.remind(), false);
+  tick(55_000);
+  assert.equal(reminders.remind(), true);
+  assert.equal(cues(), 1);
+});
+
+it('uses the original ad deadline plus ten seconds and absorbs overlapping triggers', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  const start = Date.now() - 3000;
+  reminders.ad(start, 30);
+  tick(10_000);
+  reminders.ad(start, 30);
+  assert.equal(reminders.remind(), false);
+  tick(26_999);
+  assert.ok(current());
+  tick(1);
+  assert.equal(current(), null);
+  assert.equal(cues(), 0);
+  reminders.remind();
+  tick(100);
+  const before = current();
+  reminders.ad(Date.now(), 60);
+  assert.equal(current(), before);
+  tick(69_999);
+  assert.ok(current());
+  tick(1);
+  assert.equal(current(), null);
+  assert.equal(cues(), 1);
+});
+
+it('drops hidden, busy and offline prompts and stops the timer and cue on closure', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  reminders.blockUntil(Date.now() + 10_000);
+  assert.equal(current(), null);
+  assert.equal(reminders.remind(), false);
+  tick(11_000);
+  assert.equal(current(), null);
+  reminders.update(null);
+  reminders.ad(Date.now(), 45);
+  reminders.update(open);
+  assert.equal(reminders.remind(), false);
+  tick(60_000);
+  assert.equal(current(), null);
+  reminders.remind();
+  reminders.update({ ...open, phase: 'closed' });
+  assert.equal(current(), null);
+  tick(2_000_000);
+  assert.equal(reminders.remind(), false);
+  assert.equal(cues(), 2);
+});
+
+it('only announces confirmed adjacent live events, discarding duplicates and reconnects', async (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  let snapshot = { ...open, phase: 'ready', revision: 0 };
+  const sync = createTournamentSync('', ({ snapshot, transition }) => {
+    reminders.update(snapshot);
+    if (transition) {
+      reminders.announce(transition.action);
+    }
+  }, async () => snapshot);
+  const notify = action => sync.notify({
+    year: open.year,
+    round: 1,
+    revision: snapshot.revision,
+    action,
+    sentAt: Date.now(),
+  });
+  await sync.resync();
+  snapshot = open;
+  await notify('open');
+  assert.equal(current().kind, 'open');
+  tick(8000);
+  await notify('open');
+  assert.equal(current(), null);
+  reminders.remind();
+  snapshot = { ...open, phase: 'closed', revision: 2 };
+  await notify('close');
+  assert.deepEqual(current(), { kind: 'close', round: 'Halbfinale', year: open.year });
+  tick(8000);
+  sync.disconnect();
+  snapshot = { ...open, revision: 4, currentRound: 2 };
+  await sync.resync();
+  await notify('open');
+  assert.equal(current(), null);
+  assert.equal(cues(), 1);
+});
