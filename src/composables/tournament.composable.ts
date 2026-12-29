@@ -7,7 +7,7 @@ import { useEventStreamComposable } from './event-stream.composable';
 export const tournamentKey: InjectionKey<ReturnType<typeof provideTournament>> = Symbol('tournament');
 
 export function provideTournament() {
-  const { on } = useEventStreamComposable();
+  const { on } = useEventStreamComposable({ retryIndefinitely: true });
   const snapshot = shallowRef<TournamentSnapshot | null>(null);
   const available = ref(false);
   const listeners = new Set<(event: TournamentEvent, state: TournamentSnapshot) => void>();

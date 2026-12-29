@@ -51,6 +51,22 @@ it('mid-round startup, visibility and reconnect are silent, adjacent transitions
   assert.deepEqual(updates.at(-1).snapshot, closed);
 });
 
+it('unchanged reads keep object identity and a new edition starts silently', async () => {
+  const next = { ...ready, year: open.year + 1 };
+  const { sync, updates, actions } = scenario(open, structuredClone(open), next);
+  await sync.resync();
+  await sync.poll();
+  assert.equal(updates[0].snapshot, updates[1].snapshot);
+  await sync.notify({
+    ...hint('publish', 0),
+    year: next.year,
+  });
+  await sync.notify(hint('close', 2));
+  assert.equal(updates.length, 3);
+  assert.deepEqual(updates.at(-1).snapshot, next);
+  assert.deepEqual(actions(), []);
+});
+
 it('missing close, interrupted tie and off-stream bulk reveal reconcile without cues', async () => {
   const { sync, updates, actions } = scenario(open, partial, revealed);
   await sync.resync();

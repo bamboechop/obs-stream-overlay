@@ -150,8 +150,8 @@ function confirms(before: TournamentSnapshot, after: TournamentSnapshot, event: 
   }
 }
 
-function olderOrEqual(a: TournamentEvent | TournamentSnapshot, b: TournamentEvent | TournamentSnapshot) {
-  return a.year < b.year || (a.year === b.year && a.revision <= b.revision);
+function compare(a: TournamentEvent | TournamentSnapshot, b: TournamentEvent | TournamentSnapshot) {
+  return a.year - b.year || a.revision - b.revision;
 }
 
 export function createTournamentSync(
@@ -181,9 +181,15 @@ export function createTournamentSync(
     let next: TournamentSnapshot | null;
     try {
       next = await load(base, controller.signal);
-      if (next && before && olderOrEqual(next, before)
-        && (next.year !== before.year || next.revision !== before.revision)) {
-        throw new Error('Snapshot regressed');
+      if (next && before) {
+        const order = compare(next, before);
+        if (order < 0) {
+          throw new Error('Snapshot regressed');
+        }
+        // Keep watchers stable across identical polls and reconnects.
+        if (order === 0) {
+          next = before;
+        }
       }
     } catch {
       if (!controller.signal.aborted) {
@@ -215,8 +221,8 @@ export function createTournamentSync(
       ? Promise.resolve()
       : refresh(),
     notify(value: unknown) {
-      if (!isTournamentEvent(value) || (snapshot && olderOrEqual(value, snapshot))
-        || (pending && olderOrEqual(value, pending))) {
+      if (!isTournamentEvent(value) || (snapshot && compare(value, snapshot) <= 0)
+        || (pending && compare(value, pending) <= 0)) {
         return Promise.resolve();
       }
       return refresh(value);
