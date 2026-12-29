@@ -1,6 +1,6 @@
 # Toasty des Jahres · dedicated OBS scene
 
-The `/tournament` browser source presents the public draw. It needs no AFE session. Use the same overlay origin and [BMB-415 endpoints](README.md) as the other browser sources. Keep organizer credentials out of the browser. Serve the Vue history fallback at this route.
+The `/tournament` browser source presents the public draw. It needs neither an AFE session nor a Twitch login. The `readOnlyObs` route option skips desktop scene actions and Twitch ad checks. The source listens for OBS browser visibility and activation events to refresh the draw. Use the same overlay origin and [BMB-415 endpoints](README.md) as the other browser sources. Keep organizer credentials out of the browser. Serve the Vue history fallback at this route.
 
 ## Scene setup
 
@@ -38,5 +38,6 @@ The source never publishes, tosses, plays cues or advances. A held pairing stays
 ## Integration and rehearsal
 
 - BMB-411 can consume the provider's confirmed transitions and use the reserved heading, portrait, center, score and credit regions in `Matchup.vue`. Keep both credit lines in the grid and the decision pinned to the selected match.
-- BMB-412 can bind presentation actions in `useNavigation` independently of the trusted organizer transport. Scene changes and presentation keys have no publication authority. BMB-409 stays in the poll source.
+- BMB-412 can bind presentation actions in `useNavigation` independently of the trusted organizer transport. Scene changes and presentation keys have no publication authority.
+- [BMB-409 voting reminders](voting-reminders.md) use a separate **Toasty Voting Reminder** browser source at `/tournament-reminder`. Keep `/poll` available for Twitch polls.
 - Run `npm run test:tournament` with Node 24. Rehearse on isolated endpoints with a 52-entry draw, 20 preliminary contests and 12 byes. Check both halves, a pending slot, a 0–0, a stored coin, a normal result and a crowned final. Hide and show the source after updates. Compare portrait, bar and credit bounds before and after the longest names. Check live camera, chat, audio and physical controls separately in BMB-413.

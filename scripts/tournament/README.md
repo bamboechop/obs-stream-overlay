@@ -6,7 +6,7 @@ Start with the [backend contract](https://github.com/bamboechop/die-toasterei/bl
 
 See [Voting reminders](voting-reminders.md) for the independent browser source, audio setup and one-shot event. It mounts the same reader separately so hiding it leaves Twitch polls available.
 
-PollView calls [provideTournament](../../src/composables/tournament.composable.ts) in setup. Call it once in the future tournament scene root too. Child components can use this Vue setup code.
+Each browser source mounts [provideTournament](../../src/composables/tournament.composable.ts) once. `PollView` and `TournamentView` call it directly. `VotingReminderView` uses the voting reminder composable. Child components can use this Vue setup code.
 
     const tournament = inject(tournamentKey)!
     const { snapshot, available } = tournament
@@ -21,7 +21,7 @@ The reader loads GET /v1/tournaments/current on mount and on every bot SSE open.
 
 ## Scene setup for BMB-410
 
-[Dedicated tournament scene](scene.md) covers the /tournament source, placement, controls and rehearsal. TournamentView already provides the reader once for the scene.
+[Dedicated tournament scene](scene.md) covers the /tournament source, placement, controls and rehearsal.
 
 ## Trusted organizer transport for BMB-412
 
