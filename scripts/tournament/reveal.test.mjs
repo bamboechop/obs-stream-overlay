@@ -28,8 +28,13 @@ it('only accepts the selected individual result or the actual coronation', () =>
 });
 
 it('counts together at each pace, withholding the decision through the pause', () => {
+  const win = {
+    decision: 'votes',
+    first: { votes: 0 },
+    second: { votes: 1 },
+  };
   for (const [pace, { count, pause }] of Object.entries(pacing)) {
-    const plan = sequence('reveal', 'votes', pace, false, 1);
+    const plan = sequence('reveal', win, pace, false, 1);
     assert.equal(frameAt(plan, 1).progress, 0);
     assert.equal(frameAt(plan, 1 + count / 2).progress, 0.5);
     assert.equal(frameAt(plan, 1 + count).progress, 1);
@@ -40,31 +45,52 @@ it('counts together at each pace, withholding the decision through the pause', (
 });
 
 it('waits indefinitely on a tie, including 0–0, and joins rapid coin and crown commands without restarting', () => {
-  const scores = sequence('reveal', 'pending-coin', 'normal', false, 200);
+  const [decided] = fixtures.revealed.results;
+  const scores = sequence('reveal', fixtures.partial.results[0], 'normal', false, 200);
   assert.deepEqual(frameAt(scores, 100000), {
     progress: 1,
     tossMs: undefined,
     won: false,
     celebrating: false,
   });
-  const coin = sequence('coin', 'coin', 'normal', false, 300, scores);
+  const coin = sequence('coin', decided, 'normal', false, 300, scores);
   assert.equal(coin.scored, scores.scored);
   assert.equal(coin.toss, scores.scored + pacing.normal.pause);
   assert.equal(frameAt(coin, coin.toss - 1).tossMs, undefined);
   assert.equal(frameAt(coin, coin.toss).tossMs, 0);
   assert.equal(frameAt(coin, coin.toss + 2465).won, false);
-  const crown = sequence('crown', 'coin', 'normal', true, 400, coin);
-  assert.deepEqual(crown, sequence('replay', 'coin', 'normal', true, 200));
+  const crown = sequence('crown', decided, 'normal', true, 400, coin);
+  assert.deepEqual(crown, sequence('replay', decided, 'normal', true, 200));
   assert.equal(frameAt(crown, coin.won).won, true);
   assert.equal(frameAt(crown, crown.crown - 1).celebrating, false);
   assert.equal(frameAt(crown, crown.crown).celebrating, true);
-  const delayed = sequence('coin', 'coin', 'quick', false, 9000);
+  const delayed = sequence('coin', decided, 'quick', false, 9000);
   assert.equal(delayed.toss, 9000);
   assert.equal(frameAt(delayed, 9000).progress, 1);
-  const later = sequence('crown', 'coin', 'normal', true, 20000);
+  const later = sequence('crown', decided, 'normal', true, 20000);
   assert.equal(later.toss, undefined);
   assert.equal(later.won, undefined);
   assert.equal(later.crown, 20000);
+});
+
+it('shortens only dramatic 0–0 counts and keeps the selected pause and toss duration', () => {
+  const [pending] = fixtures.partial.results;
+  const [decided] = fixtures.revealed.results;
+  const tied = {
+    ...decided,
+    first: { votes: 6 },
+    second: { votes: 6 },
+  };
+  const full = sequence('replay', tied, 'dramatic', false, 0);
+  assert.equal(full.scored, pacing.dramatic.count);
+  const zero = sequence('replay', decided, 'dramatic', false, 0);
+  assert.equal(zero.scored, pacing.normal.count);
+  assert.equal(zero.toss - zero.scored, pacing.dramatic.pause);
+  assert.equal(zero.won - zero.toss, full.won - full.toss);
+  const hold = sequence('reveal', pending, 'dramatic', false, 0);
+  assert.equal(hold.end, zero.scored);
+  assert.equal(hold.toss, undefined);
+  assert.deepEqual(sequence('coin', decided, 'dramatic', false, 500, hold), zero);
 });
 
 it('aligns the flight and decreasing hops to Coin.wav and always faces the saved entrant', () => {

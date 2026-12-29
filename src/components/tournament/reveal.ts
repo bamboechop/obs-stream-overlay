@@ -35,13 +35,17 @@ export interface Sequence {
 
 export function sequence(
   action: 'reveal' | 'coin' | 'crown' | 'replay',
-  decision: TournamentResult['decision'],
+  result: TournamentResult,
   pace: Pace,
   crowned: boolean,
   now: number,
   running?: Sequence,
 ): Sequence {
-  const { count, pause } = pacing[pace];
+  const { decision, first, second } = result;
+  const { pause } = pacing[pace];
+  const count = pace === 'dramatic' && first.votes === 0 && second.votes === 0
+    ? pacing.normal.count
+    : pacing[pace].count;
   const counting = action === 'reveal' || action === 'replay';
   const start = counting
     ? now

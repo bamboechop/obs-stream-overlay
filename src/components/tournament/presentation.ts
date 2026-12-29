@@ -71,7 +71,7 @@ export function usePresentation(
       reset();
     }
     const previous = running;
-    running = sequence(action, result.decision, pace, crowned, performance.now() + 50, previous);
+    running = sequence(action, result, pace, crowned, performance.now() + 50, previous);
     if (onAir.value) {
       if (running.toss !== undefined && previous?.toss === undefined) {
         sound?.play('coin', running.toss);
