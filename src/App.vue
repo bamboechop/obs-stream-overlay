@@ -11,7 +11,7 @@ import { useObsComposable } from '@/composables/obs.composable';
 
 const router = useRouter();
 onMounted(async () => {
-  // The reminder has its own read-only OBS connection. Avoid running desktop scene actions there.
+  // Read-only sources handle visibility themselves and must skip desktop actions and Twitch ad checks.
   if (!router.resolve(window.location.pathname).meta.readOnlyObs) {
     await useObsComposable();
   }
