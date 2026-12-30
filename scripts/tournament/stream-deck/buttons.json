@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "device": "Stream Deck 20GBA9901",
   "path": [
     "Default Profile",
@@ -13,7 +13,8 @@
     "format": "PNG",
     "sizePx": 144,
     "labels": "German labels in artwork, no Stream Deck title overlay. Keep letters legible at 72 px.",
-    "states": "One file per listed state. On and off refer to current OBS activity or visibility. Distinguish reveal and coin clearly from playback. Back uses the existing Elgato key on every page."
+    "states": "One file per listed state. On and off show scene activity, window visibility or automatic reminders. Give the selected pace a visible marker and stronger outline, also recognizable without color. Back uses the native key on both pages. Leave empty slots blank.",
+    "publication": "Reserve a prominent LIVE badge and a distinct warning border for Aufdecken and Münze only. Use different symbols for the two actions. Give Replay a circular playback arrow and the regular presentation style."
   },
   "layout": {
     "turnier": [
@@ -23,13 +24,8 @@
     ],
     "views": [
       ["back", "left", "right", "focus", "final"],
-      ["round-previous", "round-current", "round-next", "recap", "pan"],
+      ["round-previous", "round-current", "round-next", "recap", null],
       ["zoom-out", "zoom-in", "quick", "normal", "dramatic"]
-    ],
-    "pan": [
-      ["back", null, "pan-up", null, null],
-      [null, "pan-left", null, "pan-right", null],
-      [null, null, "pan-down", null, null]
     ]
   },
   "buttons": [
@@ -119,7 +115,7 @@
     {
       "id": "remind",
       "label": "Erinnern",
-      "purpose": "Bei offener Abstimmung einmal an die Wahl erinnern.",
+      "purpose": "Bei offener Abstimmung einmal erinnern, auch wenn Auto aus ist. Alle üblichen Sperren gelten weiterhin.",
       "states": {
         "default": "remind.png"
       }
@@ -127,7 +123,7 @@
     {
       "id": "reminders",
       "label": "Auto",
-      "purpose": "Quelle „Toasty Voting Reminder“ in „Stream“ ein- oder ausblenden. Aus unterdrückt auch manuelle Hinweise.",
+      "purpose": "Nur automatische Erinnerungen im Zeitintervall und in Werbepausen ein- oder ausschalten. Erinnern und die Sichtbarkeit der Quelle bleiben unabhängig.",
       "states": {
         "off": "reminders-off.png",
         "on": "reminders-on.png"
@@ -222,14 +218,6 @@
       }
     },
     {
-      "id": "pan",
-      "label": "Versetzen",
-      "purpose": "Ordner zum Verschieben des vergrößerten Ausschnitts öffnen.",
-      "states": {
-        "default": "pan.png"
-      }
-    },
-    {
       "id": "zoom-out",
       "label": "Zoom −",
       "purpose": "Ausschnitt verkleinern.",
@@ -250,7 +238,8 @@
       "label": "Schnell",
       "purpose": "Kurze Auszählung wählen.",
       "states": {
-        "default": "quick.png"
+        "inactive": "quick-inactive.png",
+        "active": "quick-active.png"
       }
     },
     {
@@ -258,7 +247,8 @@
       "label": "Normal",
       "purpose": "Normale Auszählung wählen.",
       "states": {
-        "default": "normal.png"
+        "inactive": "normal-inactive.png",
+        "active": "normal-active.png"
       }
     },
     {
@@ -266,39 +256,8 @@
       "label": "Dramatik",
       "purpose": "Spannende Auszählung mit längerer Pause wählen.",
       "states": {
-        "default": "dramatic.png"
-      }
-    },
-    {
-      "id": "pan-up",
-      "label": "Hoch",
-      "purpose": "Ausschnitt nach oben bewegen.",
-      "states": {
-        "default": "pan-up.png"
-      }
-    },
-    {
-      "id": "pan-left",
-      "label": "Links",
-      "purpose": "Ausschnitt nach links bewegen.",
-      "states": {
-        "default": "pan-left.png"
-      }
-    },
-    {
-      "id": "pan-right",
-      "label": "Rechts",
-      "purpose": "Ausschnitt nach rechts bewegen.",
-      "states": {
-        "default": "pan-right.png"
-      }
-    },
-    {
-      "id": "pan-down",
-      "label": "Runter",
-      "purpose": "Ausschnitt nach unten bewegen.",
-      "states": {
-        "default": "pan-down.png"
+        "inactive": "dramatic-inactive.png",
+        "active": "dramatic-active.png"
       }
     }
   ]
