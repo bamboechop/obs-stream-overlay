@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createRenderer, h, nextTick, ref, shallowRef } from 'vue';
 import { useNavigation } from '../../src/components/tournament/navigation.ts';
+import { createControlReceiver } from '../../src/services/tournament-controls.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
+import { createControls } from './stream-deck/controls.mjs';
 
 // Mount the real controller. Stub the OBS stream status, event bus and sound
 // device so a test can never connect to a broadcaster or play through speakers.
@@ -29,7 +31,10 @@ async function mountPresentation(t, initial) {
             return `
             import { ref } from 'vue';
             export const live = ref(true), plays = [], active = new Set(), events = {};
-            export const useTournamentObs = () => live;
+            export const useTournamentObs = (_, __, control) => {
+              events.control = control;
+              return live;
+            };
             export const useEventStreamComposable = () => ({
               on(name, cb) { events[name] = cb; return () => delete events[name] }
             });
@@ -86,6 +91,7 @@ async function mountPresentation(t, initial) {
     key,
     preventDefault() {},
   });
+  events['eventstream.open']();
   return {
     press,
     controller,
@@ -99,6 +105,130 @@ async function mountPresentation(t, initial) {
     events,
   };
 }
+
+it('runs an AFE-free final through Deck receipts, live transitions and an offline bulk replay', async (t) => {
+  const { open, partial, revealed, event } = fixtures;
+  const { events, nav, snapshot, deliver, controller, plays, shown, live } = await mountPresentation(t, {
+    ...open,
+    revision: 2,
+    phase: 'closed',
+  });
+  const receive = createControlReceiver('Turnier', events.control);
+  const writes = [];
+  let receipt;
+  const deck = createControls({
+    on(_, cb) {
+      receipt = cb;
+    },
+    off() {},
+    async call(method, { eventData }) {
+      assert.equal(method, 'BroadcastCustomEvent');
+      receipt(receive(eventData, shown.value, live.value));
+    },
+  }, async (target) => {
+    writes.push(target);
+    return {
+      status: 'published',
+      snapshot: target.action === 'coin'
+        ? revealed
+        : partial,
+    };
+  });
+  t.after(deck.close);
+  const press = deck.press;
+  assert.equal(await press('reveal'), 'select-match');
+  for (const input of [
+    'final',
+    'quick',
+    'normal',
+    'dramatic',
+    'intro',
+    'recap',
+  ]) {
+    assert.equal(await press(input), 'accepted');
+  }
+  assert.equal(controller.recap.value, true);
+  assert.equal(await press('matchup'), 'accepted');
+  assert.equal(controller.recap.value, false);
+  assert.equal(await press('coin'), 'not-tied');
+  assert.equal(await press('replay'), 'ignored');
+  assert.equal(await press('matchup'), 'accepted');
+  assert.equal(await press('reveal'), 'published');
+  assert.equal(await press('reveal'), 'already-published');
+  assert.deepEqual(plays, ['opening']); // No second delivery path via the HTTP acknowledgement.
+  snapshot.value = partial;
+  deliver({ ...event, action: 'reveal', revision: 3 }, partial);
+  await nextTick();
+  assert.equal(await press('reveal'), 'already-published');
+  assert.equal(await press('coin'), 'published');
+  snapshot.value = revealed;
+  deliver(event, revealed);
+  await nextTick();
+  assert.deepEqual(plays, ['opening', 'coin', 'result']);
+  assert.equal(await press('coin'), 'select-match');
+  assert.equal(nav.selected.value.id, event.matchId);
+  assert.deepEqual(writes, ['reveal', 'coin'].map(action => ({
+    action,
+    year: open.year,
+    round: 1,
+    matchId: event.matchId,
+  })));
+  live.value = false;
+  snapshot.value = { ...revealed, revision: 5 };
+  await nextTick();
+  live.value = true;
+  assert.equal(await press('matchup'), 'accepted');
+  assert.equal(await press('reveal'), 'already-published');
+  assert.equal(await press('coin'), 'already-published');
+  assert.equal(await press('intro'), 'accepted');
+  assert.equal(await press('replay'), 'accepted');
+  assert.equal(await press('replay'), 'ignored');
+  assert.deepEqual(plays.slice(3), ['opening', 'coin', 'result']);
+  assert.equal(writes.length, 2);
+});
+
+it('invalidates live holds on navigation, hidden sources, outages and reconnects', async (t) => {
+  const state = { ...fixtures.open, phase: 'closed', revision: 2 };
+  const { events, press, shown, live, snapshot } = await mountPresentation(t, state);
+  const send = events.control;
+  for (const interrupt of [
+    () => {
+      press('t');
+      press('Enter');
+    },
+    () => {
+      shown.value = false;
+      shown.value = true;
+    },
+    () => {
+      live.value = false;
+      live.value = true;
+    },
+    () => {
+      snapshot.value = null;
+      snapshot.value = state;
+    },
+    () => {
+      events['eventstream.disconnected']();
+      events['eventstream.open']();
+    },
+  ]) {
+    assert.ok(send('matchup').held);
+    assert.ok(send('inspect').held);
+    interrupt();
+    assert.equal(send('inspect').accepted, false);
+  }
+  for (const command of [
+    'reveal',
+    'coin',
+    'advance',
+    'open',
+    'close',
+    'crown',
+  ]) {
+    assert.equal(send(command).accepted, false);
+  }
+});
 
 it('pins live cues and replay to a held match and drops cancelled or silently recovered shows', async (t) => {
   const { partial, revealed, event } = fixtures;
