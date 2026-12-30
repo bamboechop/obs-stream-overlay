@@ -18,7 +18,7 @@ From an authenticated OBS WebSocket client send one `BroadcastCustomEvent` with 
 { "eventData": { "action": "tournament.remind" } }
 ```
 
-The OBS response confirms broadcast only. The overlay consumes the resulting `CustomEvent` once if eligible. There is no queue, replay, URL change, tournament write or organizer token. Repeated presses while displaying or suppressed are ignored. Stream Deck button mapping and operator feedback belong to BMB-412.
+The OBS response confirms broadcast only. The overlay consumes the resulting `CustomEvent` once if eligible. There is no queue, replay, URL change, tournament write or organizer token. Repeated presses while displaying or suppressed are ignored. The [Stream Deck bridge](stream-deck/README.md) adds a request ID and timestamp and waits for a source receipt. The original event above remains fire-and-forget.
 
 ## What to rehearse
 
