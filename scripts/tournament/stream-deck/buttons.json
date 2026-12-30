@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "device": "Stream Deck 20GBA9901",
+  "path": [
+    "Default Profile",
+    "Stream",
+    "Turnier"
+  ],
+  "columns": 5,
+  "rows": 3,
+  "artwork": {
+    "directory": "icons",
+    "format": "PNG",
+    "sizePx": 144,
+    "labels": "German labels in artwork, no Stream Deck title overlay. Keep letters legible at 72 px.",
+    "states": "One file per listed state. On and off refer to current OBS activity or visibility. Distinguish reveal and coin clearly from playback. Back uses the existing Elgato key on every page."
+  },
+  "layout": {
+    "turnier": [
+      ["back", "scene-tournament", "scene-stream", "visibility", "views"],
+      ["previous", "intro", "matchup", "next", "replay"],
+      ["remind", "reminders", "tree", "reveal", "coin"]
+    ],
+    "views": [
+      ["back", "left", "right", "focus", "final"],
+      ["round-previous", "round-current", "round-next", "recap", "pan"],
+      ["zoom-out", "zoom-in", "quick", "normal", "dramatic"]
+    ],
+    "pan": [
+      ["back", null, "pan-up", null, null],
+      [null, "pan-left", null, "pan-right", null],
+      [null, null, "pan-down", null, null]
+    ]
+  },
+  "buttons": [
+    {
+      "id": "back",
+      "label": "Zurück",
+      "purpose": "Übergeordneten Ordner öffnen.",
+      "states": {
+        "native": null
+      }
+    },
+    {
+      "id": "scene-tournament",
+      "label": "Turnier",
+      "purpose": "Zur OBS-Szene „Toasty des Jahres“ wechseln.",
+      "states": {
+        "off": "scene-tournament-off.png",
+        "on": "scene-tournament-on.png"
+      }
+    },
+    {
+      "id": "scene-stream",
+      "label": "Stream",
+      "purpose": "Zur OBS-Szene „Stream“ zurückkehren.",
+      "states": {
+        "off": "scene-stream-off.png",
+        "on": "scene-stream-on.png"
+      }
+    },
+    {
+      "id": "visibility",
+      "label": "Anzeige",
+      "purpose": "Browserquelle „Turnier“ in der Turnierszene ein- oder ausblenden.",
+      "states": {
+        "off": "visibility-off.png",
+        "on": "visibility-on.png"
+      }
+    },
+    {
+      "id": "views",
+      "label": "Ansicht",
+      "purpose": "Ordner für Ausschnitt, Runden und Tempo öffnen.",
+      "states": {
+        "default": "views.png"
+      }
+    },
+    {
+      "id": "previous",
+      "label": "Vorheriges",
+      "purpose": "Vorheriges Duell derselben Runde wählen. Freilose überspringen.",
+      "states": {
+        "default": "previous.png"
+      }
+    },
+    {
+      "id": "intro",
+      "label": "Intro",
+      "purpose": "Gewähltes Duell anonym mit Eröffnung vorstellen und halten.",
+      "states": {
+        "default": "intro.png"
+      }
+    },
+    {
+      "id": "matchup",
+      "label": "Duell",
+      "purpose": "Duell groß anzeigen oder vom Rückblick zur Vorstellung zurückkehren.",
+      "states": {
+        "default": "matchup.png"
+      }
+    },
+    {
+      "id": "next",
+      "label": "Nächstes",
+      "purpose": "Nächstes Duell derselben Runde wählen. Freilose überspringen.",
+      "states": {
+        "default": "next.png"
+      }
+    },
+    {
+      "id": "replay",
+      "label": "Replay",
+      "purpose": "Veröffentlichtes Ergebnis mit gespeichertem Münzwurf erneut abspielen.",
+      "states": {
+        "default": "replay.png"
+      }
+    },
+    {
+      "id": "remind",
+      "label": "Erinnern",
+      "purpose": "Bei offener Abstimmung einmal an die Wahl erinnern.",
+      "states": {
+        "default": "remind.png"
+      }
+    },
+    {
+      "id": "reminders",
+      "label": "Auto",
+      "purpose": "Quelle „Toasty Voting Reminder“ in „Stream“ ein- oder ausblenden. Aus unterdrückt auch manuelle Hinweise.",
+      "states": {
+        "off": "reminders-off.png",
+        "on": "reminders-on.png"
+      }
+    },
+    {
+      "id": "tree",
+      "label": "Baum",
+      "purpose": "Ganzen Turnierbaum zeigen und Zoom zurücksetzen.",
+      "states": {
+        "default": "tree.png"
+      }
+    },
+    {
+      "id": "reveal",
+      "label": "Aufdecken",
+      "purpose": "LIVE: Ergebnis des gezeigten Duells sofort veröffentlichen. Bei Gleichstand auf Münze warten.",
+      "states": {
+        "default": "reveal.png"
+      }
+    },
+    {
+      "id": "coin",
+      "label": "Münze",
+      "purpose": "LIVE: Nur einen bereits aufgedeckten Gleichstand einmalig entscheiden und veröffentlichen.",
+      "states": {
+        "default": "coin.png"
+      }
+    },
+    {
+      "id": "left",
+      "label": "Links",
+      "purpose": "Linke Hälfte des Turnierbaums zeigen.",
+      "states": {
+        "default": "left.png"
+      }
+    },
+    {
+      "id": "right",
+      "label": "Rechts",
+      "purpose": "Rechte Hälfte des Turnierbaums zeigen.",
+      "states": {
+        "default": "right.png"
+      }
+    },
+    {
+      "id": "focus",
+      "label": "Fokus",
+      "purpose": "Gewähltes Duell im Baum zentrieren.",
+      "states": {
+        "default": "focus.png"
+      }
+    },
+    {
+      "id": "final",
+      "label": "Finale",
+      "purpose": "Finale im Baum auswählen.",
+      "states": {
+        "default": "final.png"
+      }
+    },
+    {
+      "id": "round-previous",
+      "label": "Runde −",
+      "purpose": "Vorige Runde ansehen.",
+      "states": {
+        "default": "round-previous.png"
+      }
+    },
+    {
+      "id": "round-current",
+      "label": "Aktuell",
+      "purpose": "Aktuelle Runde mit dem ersten Duell zeigen.",
+      "states": {
+        "default": "round-current.png"
+      }
+    },
+    {
+      "id": "round-next",
+      "label": "Runde +",
+      "purpose": "Nächste Runde ansehen, ohne das Turnier weiterzuschalten.",
+      "states": {
+        "default": "round-next.png"
+      }
+    },
+    {
+      "id": "recap",
+      "label": "Rückblick",
+      "purpose": "Bei ausgewähltem Finale beide Wege ins Finale zeigen.",
+      "states": {
+        "default": "recap.png"
+      }
+    },
+    {
+      "id": "pan",
+      "label": "Versetzen",
+      "purpose": "Ordner zum Verschieben des vergrößerten Ausschnitts öffnen.",
+      "states": {
+        "default": "pan.png"
+      }
+    },
+    {
+      "id": "zoom-out",
+      "label": "Zoom −",
+      "purpose": "Ausschnitt verkleinern.",
+      "states": {
+        "default": "zoom-out.png"
+      }
+    },
+    {
+      "id": "zoom-in",
+      "label": "Zoom +",
+      "purpose": "Ausschnitt vergrößern.",
+      "states": {
+        "default": "zoom-in.png"
+      }
+    },
+    {
+      "id": "quick",
+      "label": "Schnell",
+      "purpose": "Kurze Auszählung wählen.",
+      "states": {
+        "default": "quick.png"
+      }
+    },
+    {
+      "id": "normal",
+      "label": "Normal",
+      "purpose": "Normale Auszählung wählen.",
+      "states": {
+        "default": "normal.png"
+      }
+    },
+    {
+      "id": "dramatic",
+      "label": "Dramatik",
+      "purpose": "Spannende Auszählung mit längerer Pause wählen.",
+      "states": {
+        "default": "dramatic.png"
+      }
+    },
+    {
+      "id": "pan-up",
+      "label": "Hoch",
+      "purpose": "Ausschnitt nach oben bewegen.",
+      "states": {
+        "default": "pan-up.png"
+      }
+    },
+    {
+      "id": "pan-left",
+      "label": "Links",
+      "purpose": "Ausschnitt nach links bewegen.",
+      "states": {
+        "default": "pan-left.png"
+      }
+    },
+    {
+      "id": "pan-right",
+      "label": "Rechts",
+      "purpose": "Ausschnitt nach rechts bewegen.",
+      "states": {
+        "default": "pan-right.png"
+      }
+    },
+    {
+      "id": "pan-down",
+      "label": "Runter",
+      "purpose": "Ausschnitt nach unten bewegen.",
+      "states": {
+        "default": "pan-down.png"
+      }
+    }
+  ]
+}
