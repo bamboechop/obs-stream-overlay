@@ -52,13 +52,15 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
       const first = pairings(state, number)[0];
       if (first) {
         show('round', first);
+        return true;
       }
     }
+    return false;
   }
 
   function step(direction: -1 | 1) {
     if (!snapshot.value || !selected.value) {
-      return;
+      return false;
     }
     const target = adjacent(snapshot.value, selected.value, direction);
     if (target) {
@@ -66,6 +68,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
         ? 'match'
         : 'focus', target);
     }
+    return !!target;
   }
 
   function choose(match: TournamentMatch) {
@@ -142,42 +145,78 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     dragging.value = false;
   }
 
+  function pan(dx: number, dy: number) {
+    const { x, y, zoom } = position.value;
+    const next = camera(x + dx * width / (4 * zoom), y + dy * height / (4 * zoom), zoom);
+    position.value = next;
+    return next.x !== x || next.y !== y;
+  }
+
+  function navigate(command: string) {
+    if (!snapshot.value || !selected.value) {
+      return false;
+    }
+    switch (command) {
+      case 'tree': show('tree');
+        break;
+      case 'left': show('left');
+        break;
+      case 'right': show('right');
+        break;
+      case 'round-current': return showRound();
+      case 'round-previous': return showRound(round.value - 1);
+      case 'round-next': return showRound(round.value + 1);
+      case 'previous': return step(-1);
+      case 'next': return step(1);
+      case 'final': show('focus', snapshot.value.matches.at(-1));
+        break;
+      case 'focus': show('focus');
+        break;
+      case 'matchup': show('match');
+        break;
+      case 'zoom-in':
+      case 'zoom-out': {
+        const before = position.value.zoom;
+        zoom(command === 'zoom-in'
+          ? 1.25
+          : 0.8);
+        return before !== position.value.zoom;
+      }
+      case 'pan-left': return pan(-1, 0);
+      case 'pan-right': return pan(1, 0);
+      case 'pan-up': return pan(0, -1);
+      case 'pan-down': return pan(0, 1);
+      default: return false;
+    }
+    return true;
+  }
+
   function key(event: KeyboardEvent) {
     if (event.altKey || event.metaKey || event.ctrlKey || event.repeat || !snapshot.value) {
       return;
     }
-    switch (event.key.toLowerCase()) {
-      case 'escape':
-      case 't': show('tree');
-        break;
-      case 'l': show('left');
-        break;
-      case 'r': show('right');
-        break;
-      case 'a': showRound();
-        break;
-      case 'arrowup': showRound(round.value - 1);
-        break;
-      case 'arrowdown': showRound(round.value + 1);
-        break;
-      case 'arrowleft': step(-1);
-        break;
-      case 'arrowright': step(1);
-        break;
-      case 'f': show('focus', snapshot.value.matches.at(-1));
-        break;
-      case 'z': show('focus');
-        break;
-      case 'enter': show('match');
-        break;
-      case '+':
-      case '=': zoom(1.25);
-        break;
-      case '-': zoom(0.8);
-        break;
-      default: return;
+    const bindings: Record<string, string> = {
+      'escape': 'tree',
+      't': 'tree',
+      'l': 'left',
+      'r': 'right',
+      'a': 'round-current',
+      'arrowup': 'round-previous',
+      'arrowdown': 'round-next',
+      'arrowleft': 'previous',
+      'arrowright': 'next',
+      'f': 'final',
+      'z': 'focus',
+      'enter': 'matchup',
+      '+': 'zoom-in',
+      '=': 'zoom-in',
+      '-': 'zoom-out',
+    };
+    const input = event.key.toLowerCase();
+    if (Object.hasOwn(bindings, input)) {
+      navigate(bindings[input]!);
+      event.preventDefault();
     }
-    event.preventDefault();
   }
   return {
     view,
@@ -189,6 +228,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     dragging,
     choose,
     show,
+    navigate,
     key,
     wheel,
     down,

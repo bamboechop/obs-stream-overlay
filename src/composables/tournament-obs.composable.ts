@@ -1,8 +1,11 @@
+import type { PresentationReply } from '@/services/tournament-controls';
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { createControlReceiver } from '@/services/tournament-controls';
 
-export function useTournamentObs(sourceName: string, remind?: () => void) {
+export function useTournamentObs(sourceName: string, remind?: () => boolean, present?: (command: string) => PresentationReply) {
   const onAir = ref(false);
+  const receive = createControlReceiver(sourceName, present, remind);
   let current: OBSWebSocket | undefined;
   let retry: number | undefined;
 
@@ -39,8 +42,12 @@ export function useTournamentObs(sourceName: string, remind?: () => void) {
     });
     // OBS 5.7 broadcasts the contents of eventData directly, despite the nested library type.
     obs.on('CustomEvent', (event) => {
-      if (current === obs && onAir.value && 'action' in event && event.action === 'tournament.remind') {
-        remind?.();
+      if (current !== obs || !ready) {
+        return;
+      }
+      const eventData = receive(event, !!active, onAir.value);
+      if (eventData) {
+        void obs.call('BroadcastCustomEvent', { eventData }).catch(reconnect);
       }
     });
     try {
