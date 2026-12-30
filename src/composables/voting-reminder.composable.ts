@@ -27,7 +27,7 @@ export function useVotingReminder() {
     }
   });
 
-  const live = useTournamentObs('Toasty Voting Reminder', reminders.remind);
+  const live = useTournamentObs('Toasty Voting Reminder', { reminders });
   const visibility = useDocumentVisibility();
   const connected = ref(false);
   const enabled = computed(() => live.value && connected.value && visibility.value === 'visible');

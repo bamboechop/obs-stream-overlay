@@ -116,6 +116,51 @@ it('colours a published path before Advance, without filling a future slot', () 
   assert.equal(slots.find(slot => slot.fromMatchId === contest.id).entryId, null);
 });
 
+it('accepts Deck camera commands and reports the limits of a crowded draw', () => {
+  const state = draw(52);
+  const { navigate, position, selected, down, move, up } = useNavigation(shallowRef(state));
+  assert.equal(navigate('zoom-out'), false);
+  assert.equal(navigate('round-previous'), false);
+  for (const name of [
+    'left',
+    'right',
+    'round-current',
+    'round-next',
+    'round-previous',
+    'next',
+    'previous',
+    'focus',
+    'tree',
+    'zoom-in',
+    'zoom-out',
+    'final',
+    'matchup',
+  ]) {
+    assert.equal(navigate(name), true, name);
+  }
+  assert.equal(selected.value.side, 'final');
+  assert.equal(navigate('zoom-in'), false);
+  assert.equal(navigate('tree'), true);
+  assert.equal(position.value.zoom, 1);
+  navigate('zoom-in');
+  const before = position.value;
+  assert.equal(navigate('pan-right'), false);
+  const currentTarget = {
+    getBoundingClientRect: () => ({ width }),
+    setPointerCapture() {},
+  };
+  down({
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+    currentTarget,
+  });
+  move({ clientX: 60, clientY: 80, currentTarget });
+  up();
+  assert.ok(position.value.x > before.x && position.value.y > before.y);
+  assert.equal(state.currentRound, 1);
+});
+
 it('keeps focus on a visible bye when the only contest is in the other half', () => {
   const state = draw(33);
   const nav = useNavigation(shallowRef(state));

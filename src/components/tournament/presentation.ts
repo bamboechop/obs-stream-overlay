@@ -1,7 +1,8 @@
-import type { ComputedRef } from 'vue';
+import type { Ref } from 'vue';
 import type { useNavigation } from './navigation';
 import type { Pace, RevealFrame, Sequence } from './reveal';
 import type { provideTournament } from '@/composables/tournament.composable';
+import type { HeldMatch, PresentationReply } from '@/services/tournament-controls';
 import type { TournamentResult } from '@/services/tournament.service';
 import { useDocumentVisibility, useEventListener } from '@vueuse/core';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
@@ -13,7 +14,8 @@ import { createSoundtrack } from './sound';
 export function usePresentation(
   tournament: ReturnType<typeof provideTournament>,
   navigation: ReturnType<typeof useNavigation>,
-  visible: ComputedRef<boolean>,
+  visible: Readonly<Ref<boolean>>,
+  sourceActive: Readonly<Ref<boolean | undefined>>,
 ) {
   const { snapshot } = tournament;
   const { selected, view } = navigation;
@@ -21,13 +23,23 @@ export function usePresentation(
   const intro = ref(false);
   const recap = ref(false);
   const frame = shallowRef<RevealFrame>();
-  const onAir = useTournamentObs('Turnier');
-  const visibility = useDocumentVisibility();
-  const shown = computed(() => visible.value && visibility.value === 'visible');
-  let sound: ReturnType<typeof createSoundtrack> | undefined;
   let pace: Pace = 'normal';
+  const onAir = useTournamentObs('Turnier', {
+    present: control,
+    pace: () => pace,
+  });
+  const visibility = useDocumentVisibility();
+  const shown = computed(() => sourceActive.value !== false && visible.value && visibility.value === 'visible');
+  let sound: ReturnType<typeof createSoundtrack> | undefined;
   let running: Sequence | undefined;
   let raf = 0;
+  let holdId: string | undefined;
+  let connected = false;
+
+  function interrupt() {
+    holdId = undefined;
+    cancelPlayback();
+  }
 
   onMounted(() => {
     try {
@@ -118,17 +130,31 @@ export function usePresentation(
   const matchup = computed<string | undefined>(previous => snapshot.value
     ? `${snapshot.value.year}:${selected.value?.id}`
     : previous);
-  watch([view, matchup], reset, { flush: 'sync' });
-  watch([shown, onAir], cancelPlayback, { flush: 'sync' });
+  watch([view, matchup], () => {
+    holdId = undefined;
+    reset();
+  }, { flush: 'sync' });
+  watch([shown, onAir], interrupt, { flush: 'sync' });
+  watch(snapshot, (state) => {
+    if (!state) {
+      holdId = undefined;
+    }
+  }, { flush: 'sync' });
   watch(onAir, (live) => {
     if (live) {
       void tournament.resync();
     }
   }, { flush: 'sync' });
   const { on } = useEventStreamComposable();
-  const offDisconnect = on('eventstream.disconnected', cancelPlayback);
-  const offOpen = on('eventstream.open', cancelPlayback);
-  useEventListener(window, 'pagehide', cancelPlayback);
+  const offDisconnect = on('eventstream.disconnected', () => {
+    connected = false;
+    interrupt();
+  });
+  const offOpen = on('eventstream.open', () => {
+    connected = true;
+    interrupt();
+  });
+  useEventListener(window, 'pagehide', interrupt);
   onBeforeUnmount(() => {
     offTransition();
     offDisconnect();
@@ -137,45 +163,97 @@ export function usePresentation(
     sound?.close();
   });
 
-  function key(event: KeyboardEvent) {
+  function heldMatch(): HeldMatch | undefined {
     const match = selected.value;
     const state = snapshot.value;
-    if (!match || !state || !shown.value || event.altKey || event.ctrlKey || event.metaKey || event.repeat) {
+    if (!holdId || sourceActive.value !== true || !connected || !onAir.value || view.value !== 'match' || !match || !state || recap.value
+      || match.bye || !match.first.entryId || !match.second.entryId || state.currentRound !== match.round) {
       return;
     }
-    sound?.resume();
-    const input = event.key.toLowerCase();
-    if (input === '1' || input === '2' || input === '3') {
-      if (!running) {
-        pace = input === '1'
-          ? 'quick'
-          : input === '2'
-            ? 'normal'
-            : 'dramatic';
+    const result = state.results.find(item => item.matchId === match.id);
+    if (!result && state.phase !== 'closed' && state.phase !== 'partial') {
+      return;
+    }
+    return {
+      holdId,
+      year: state.year,
+      round: match.round,
+      matchId: match.id,
+      decision: result?.decision ?? 'hidden',
+    };
+  }
+
+  // Only an explicit Deck introduction or matchup establishes a new hold.
+  // A probe after navigation, loss of Program or reconnect cannot renew one.
+  function control(command: string): PresentationReply {
+    if (command === 'refresh') {
+      void tournament.resync();
+      return { accepted: true };
+    }
+    if (!shown.value || !selected.value || !snapshot.value) {
+      return { accepted: false };
+    }
+    if (command === 'inspect' || command === 'confirm') {
+      const held = heldMatch();
+      return { accepted: !!held, held };
+    }
+    if (command === 'matchup' && (selected.value.bye || !selected.value.first.entryId || !selected.value.second.entryId)) {
+      return { accepted: false };
+    }
+    const accepted = perform(command);
+    if (accepted && (command === 'intro' || command === 'matchup')) {
+      holdId = sourceActive.value === true
+        ? crypto.randomUUID()
+        : undefined;
+      return {
+        accepted,
+        held: heldMatch(),
+      };
+    }
+    return { accepted };
+  }
+
+  function perform(command: string): boolean {
+    const match = selected.value;
+    const state = snapshot.value;
+    if (!match || !state || !shown.value) {
+      return false;
+    }
+    if (command === 'quick' || command === 'normal' || command === 'dramatic') {
+      if (running) {
+        return false;
       }
-      return;
+      pace = command;
+      return true;
     }
-    if (input === 'enter' && recap.value) {
-      recap.value = false;
-      return;
+    if (command === 'matchup') {
+      if (recap.value) {
+        recap.value = false;
+        return true;
+      }
+      // Recovery keeps an introduction anonymous. Duell explicitly opts in
+      // to the saved score without starting a replay or its soundtrack.
+      if (intro.value && state.results.some(item => item.matchId === match.id)) {
+        reset();
+      }
     }
-    if (input !== 'o' && input !== 'j' && input !== 'p') {
-      navigation.key(event);
-      return;
+    if (command !== 'intro' && command !== 'recap' && command !== 'replay') {
+      return navigation.navigate(command);
     }
     if (running || match.bye || !match.first.entryId || !match.second.entryId) {
-      return;
+      return false;
     }
-    if (input === 'p') {
+    if (command === 'replay') {
       const result = state.results.find(item => item.matchId === match.id);
       if (result) {
+        holdId = undefined;
         navigation.show('match');
         present('replay', result, match.side === 'final' && state.champion?.entryId === result.winnerEntryId);
       }
-      return;
+      return !!result;
     }
-    if (input === 'j' && match.side !== 'final') {
-      return;
+    if (command === 'recap' && match.side !== 'final') {
+      return false;
     }
     navigation.show('match');
     if (!intro.value) {
@@ -186,7 +264,30 @@ export function usePresentation(
         sound?.play('opening', performance.now());
       }
     }
-    recap.value = input === 'j';
+    recap.value = command === 'recap';
+    return true;
+  }
+
+  function key(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || !shown.value) {
+      return;
+    }
+    sound?.resume();
+    const bindings: Record<string, string> = {
+      1: 'quick',
+      2: 'normal',
+      3: 'dramatic',
+      o: 'intro',
+      j: 'recap',
+      p: 'replay',
+      enter: 'matchup',
+    };
+    const input = event.key.toLowerCase();
+    if (Object.hasOwn(bindings, input)) {
+      perform(bindings[input]!);
+    } else {
+      navigation.key(event);
+    }
   }
   return { key, frame, opening, intro, recap };
 }

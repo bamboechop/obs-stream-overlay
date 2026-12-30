@@ -25,14 +25,14 @@ The reader loads GET /v1/tournaments/current on mount and on every bot SSE open.
 
 ## Trusted organizer transport for BMB-412
 
-Use [live.mjs](live.mjs) from a trusted local Node process only. Set TOURNAMENT_API_BASE_URL to the HTTPS backend base including its prefix and TOURNAMENT_LIVE_TOKEN to the dedicated organizer secret configured there. Allow only 127.0.0.1 for HTTP test servers. Keep both machine keys out of OBS sources, VITE variables, Stream Deck profiles and logs. A local integration must authenticate deliberate organizer input independently of scene visibility. There is no local HTTP command listener.
+See the [Stream Deck button map and recovery instructions](stream-deck/README.md). The optional Node bridge only listens on loopback while explicitly running. It authenticates each key independently of OBS and passes a pinned target to [live.mjs](live.mjs). Set TOURNAMENT_API_BASE_URL to the HTTPS backend base including its prefix and TOURNAMENT_LIVE_TOKEN to the dedicated organizer secret configured there. Allow only 127.0.0.1 for HTTP test servers. Keep both machine keys out of OBS sources, VITE variables, Stream Deck profiles and logs.
 
     import { sendLiveCommand } from './scripts/tournament/live.mjs'
 
     const target = Object.freeze({ year, round, matchId, action: 'reveal' })
     const acknowledgement = await sendLiveCommand(target)
 
-The only other action is coin, requested separately on a published tie. Both POST directly to /v1/live/tournaments/{year}/rounds/{round}/matches/{matchId}/{action}. The caller must pin the target before any await. Never infer the next action from a repeated press, auto-advance the selection or issue a write for replay. Cadence, button mapping and source controls belong to BMB-412.
+The only other action is coin, requested separately on a published tie. Both POST directly to /v1/live/tournaments/{year}/rounds/{round}/matches/{matchId}/{action}. The caller must pin the target before any await. Never infer the next action from a repeated press, auto-advance the selection or issue a write for replay.
 
 | Status | Meaning and response |
 | --- | --- |

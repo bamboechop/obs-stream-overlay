@@ -41,6 +41,15 @@ function slidesFor(state: Snapshot) {
 
 const ordinaryDuration = 20_000;
 const rotationInterval = 5000;
+const automaticKey = 'tournament-reminder:automatic';
+
+function savedAutomatic() {
+  try {
+    return window.localStorage.getItem(automaticKey) !== 'off';
+  } catch {
+    return true;
+  }
+}
 
 function savedCursor(key: string) {
   try {
@@ -63,6 +72,8 @@ export function createVotingReminders(
   let slides: Slide[] = [];
   let cursor = 0;
   let active: VotingNotice | null = null;
+  let automatic = savedAutomatic();
+  let automaticNotice = false;
   let blockedUntil = 0;
   let adUntil = 0;
   let periodic: ReturnType<typeof setTimeout> | undefined;
@@ -71,9 +82,11 @@ export function createVotingReminders(
 
   function schedule() {
     clearTimeout(periodic);
-    if (state?.phase === 'open' && slides.length) {
+    if (automatic && !active && state?.phase === 'open' && slides.length) {
       periodic = setTimeout(() => {
-        if (!remind()) {
+        if (automatic && remind()) {
+          automaticNotice = true;
+        } else {
           schedule();
         }
       }, (20 + 10 * random()) * 60_000);
@@ -84,6 +97,7 @@ export function createVotingReminders(
     clearTimeout(expiry);
     clearInterval(rotation);
     active = null;
+    automaticNotice = false;
     render(null, false);
   }
 
@@ -140,6 +154,22 @@ export function createVotingReminders(
 
   return {
     remind,
+    get automatic() {
+      return automatic;
+    },
+    toggleAutomatic() {
+      automatic = !automatic;
+      try {
+        window.localStorage.setItem(automaticKey, automatic ? 'on' : 'off');
+      } catch {
+        // Keep this source's selection for the current page lifetime.
+      }
+      if (!automatic && automaticNotice) {
+        dismiss();
+      }
+      schedule();
+      return automatic;
+    },
     // A snapshot can arm the timer, but only a confirmed BMB-415 transition can announce.
     update(next: Snapshot | null) {
       if (state === next) {
@@ -183,14 +213,23 @@ export function createVotingReminders(
       if (state?.phase !== 'open' || !slides.length) {
         return;
       }
+      // Even with Auto off, a break suppresses the manual cue and prevents
+      // new manual requests through the same ten-second grace period.
+      if (!automatic) {
+        if (active?.kind === 'reminder') {
+          dismiss();
+        }
+        return;
+      }
       // A break can start mid-cue. Keep the current pairing and stop the sound immediately.
       if (active?.kind === 'reminder') {
+        automaticNotice = true;
         render(active, false);
         clearTimeout(expiry);
         expiry = setTimeout(finish, deadline - now);
       } else {
         dismiss();
-        show('reminder', deadline - now);
+        automaticNotice = show('reminder', deadline - now);
       }
     },
   };
