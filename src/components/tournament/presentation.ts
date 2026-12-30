@@ -22,11 +22,14 @@ export function usePresentation(
   const intro = ref(false);
   const recap = ref(false);
   const frame = shallowRef<RevealFrame>();
-  const onAir = useTournamentObs('Turnier', undefined, control);
+  let pace: Pace = 'normal';
+  const onAir = useTournamentObs('Turnier', {
+    present: control,
+    pace: () => pace,
+  });
   const visibility = useDocumentVisibility();
   const shown = computed(() => visible.value && visibility.value === 'visible');
   let sound: ReturnType<typeof createSoundtrack> | undefined;
-  let pace: Pace = 'normal';
   let running: Sequence | undefined;
   let raf = 0;
   let holdId: string | undefined;

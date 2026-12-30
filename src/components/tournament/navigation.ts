@@ -145,13 +145,6 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     dragging.value = false;
   }
 
-  function pan(dx: number, dy: number) {
-    const { x, y, zoom } = position.value;
-    const next = camera(x + dx * width / (4 * zoom), y + dy * height / (4 * zoom), zoom);
-    position.value = next;
-    return next.x !== x || next.y !== y;
-  }
-
   function navigate(command: string) {
     if (!snapshot.value || !selected.value) {
       return false;
@@ -182,10 +175,6 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
           : 0.8);
         return before !== position.value.zoom;
       }
-      case 'pan-left': return pan(-1, 0);
-      case 'pan-right': return pan(1, 0);
-      case 'pan-up': return pan(0, -1);
-      case 'pan-down': return pan(0, 1);
       default: return false;
     }
     return true;

@@ -1,3 +1,6 @@
+import type { Pace } from '../components/tournament/reveal';
+import type { createVotingReminders } from './voting-reminder.service';
+
 export interface HeldMatch {
   holdId: string;
   year: number;
@@ -11,27 +14,32 @@ export interface PresentationReply {
   held?: HeldMatch;
 }
 
+export type SourceControls = {
+  present: (command: string) => PresentationReply;
+  pace: () => Pace;
+} | {
+  reminders: Pick<ReturnType<typeof createVotingReminders>, 'remind' | 'automatic' | 'toggleAutomatic'>;
+};
+
 // BroadcastCustomEvent confirms transport only. Return an application receipt
 // after handling the input. Nothing from OBS is a publication request.
-export function createControlReceiver(
-  source: string,
-  present?: (command: string) => PresentationReply,
-  remind?: () => boolean,
-) {
+export function createControlReceiver(source: string, controls: SourceControls) {
   const seen = new Map<string, number>();
   return (event: Record<string, unknown>, active: boolean, live: boolean) => {
     const { action, requestId, sentAt, command } = event;
-    const reminder = action === 'tournament.remind';
-    if (reminder
-      ? !remind
-      : action !== 'tournament.present' || !present || typeof command !== 'string') {
-      return;
-    }
-    // Preserve the original BMB-409 one-shot event.
-    if (reminder && requestId === undefined && sentAt === undefined) {
-      if (live) {
-        remind!();
+    const status = action === 'tournament.status';
+    if ('reminders' in controls) {
+      // Preserve the original BMB-409 one-shot event.
+      if (action === 'tournament.remind' && requestId === undefined && sentAt === undefined) {
+        if (live) {
+          controls.reminders.remind();
+        }
+        return;
       }
+      if (action !== 'tournament.remind' && action !== 'tournament.auto' && !(status && command === 'automatic')) {
+        return;
+      }
+    } else if (!(status && command === 'pace') && !(action === 'tournament.present' && typeof command === 'string')) {
       return;
     }
     const now = Date.now();
@@ -48,16 +56,32 @@ export function createControlReceiver(
       return;
     }
     seen.set(requestId, sentAt + 1500);
-    let reply: PresentationReply = { accepted: false };
-    if (reminder && live && remind) {
-      reply.accepted = remind();
-    } else if (!reminder && active && present && typeof command === 'string') {
-      reply = present(command);
+    const receipt = { action: 'tournament.receipt', source, requestId };
+    if ('reminders' in controls) {
+      const { reminders } = controls;
+      if (action === 'tournament.remind') {
+        return { ...receipt, accepted: live && reminders.remind() };
+      }
+      return {
+        ...receipt,
+        accepted: true,
+        automatic: status
+          ? reminders.automatic
+          : reminders.toggleAutomatic(),
+      };
     }
+    if (status) {
+      return {
+        ...receipt,
+        accepted: true,
+        pace: controls.pace(),
+      };
+    }
+    const reply = active && typeof command === 'string'
+      ? controls.present(command)
+      : { accepted: false };
     return {
-      action: 'tournament.receipt',
-      source,
-      requestId,
+      ...receipt,
       accepted: reply.accepted,
       ...(reply.held
         ? {

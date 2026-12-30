@@ -1,11 +1,11 @@
-import type { PresentationReply } from '@/services/tournament-controls';
+import type { SourceControls } from '@/services/tournament-controls';
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { createControlReceiver } from '@/services/tournament-controls';
 
-export function useTournamentObs(sourceName: string, remind?: () => boolean, present?: (command: string) => PresentationReply) {
+export function useTournamentObs(sourceName: string, controls: SourceControls) {
   const onAir = ref(false);
-  const receive = createControlReceiver(sourceName, present, remind);
+  const receive = createControlReceiver(sourceName, controls);
   let current: OBSWebSocket | undefined;
   let retry: number | undefined;
 

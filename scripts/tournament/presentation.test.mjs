@@ -31,8 +31,8 @@ async function mountPresentation(t, initial) {
             return `
             import { ref } from 'vue';
             export const live = ref(true), plays = [], active = new Set(), events = {};
-            export const useTournamentObs = (_, __, control) => {
-              events.control = control;
+            export const useTournamentObs = (_, controls) => {
+              events.controls = controls;
               return live;
             };
             export const useEventStreamComposable = () => ({
@@ -108,12 +108,12 @@ async function mountPresentation(t, initial) {
 
 it('runs an AFE-free final through Deck receipts, live transitions and an offline bulk replay', async (t) => {
   const { open, partial, revealed, event } = fixtures;
-  const { events, nav, snapshot, deliver, controller, plays, shown, live } = await mountPresentation(t, {
+  const { events, nav, snapshot, deliver, controller, plays, shown, live, press: key } = await mountPresentation(t, {
     ...open,
     revision: 2,
     phase: 'closed',
   });
-  const receive = createControlReceiver('Turnier', events.control);
+  const receive = createControlReceiver('Turnier', events.controls);
   const writes = [];
   let receipt;
   const deck = createControls({
@@ -136,6 +136,9 @@ it('runs an AFE-free final through Deck receipts, live transitions and an offlin
   });
   t.after(deck.close);
   const press = deck.press;
+  assert.equal(await deck.selected('normal'), true);
+  key('1');
+  assert.equal(await deck.selected('quick'), true);
   assert.equal(await press('reveal'), 'select-match');
   for (const input of [
     'final',
@@ -148,17 +151,21 @@ it('runs an AFE-free final through Deck receipts, live transitions and an offlin
     assert.equal(await press(input), 'accepted');
   }
   assert.equal(controller.recap.value, true);
+  assert.equal(await deck.selected('dramatic'), true);
   assert.equal(await press('matchup'), 'accepted');
   assert.equal(controller.recap.value, false);
   assert.equal(await press('coin'), 'not-tied');
   assert.equal(await press('replay'), 'ignored');
   assert.equal(await press('matchup'), 'accepted');
+  assert.equal(await deck.selected('dramatic'), true);
   assert.equal(await press('reveal'), 'published');
   assert.equal(await press('reveal'), 'already-published');
   assert.deepEqual(plays, ['opening']); // No second delivery path via the HTTP acknowledgement.
   snapshot.value = partial;
   deliver({ ...event, action: 'reveal', revision: 3 }, partial);
   await nextTick();
+  assert.equal(await press('quick'), 'ignored');
+  assert.equal(await deck.selected('dramatic'), true);
   assert.equal(await press('reveal'), 'already-published');
   assert.equal(await press('coin'), 'published');
   snapshot.value = revealed;
@@ -190,7 +197,7 @@ it('runs an AFE-free final through Deck receipts, live transitions and an offlin
 it('invalidates live holds on navigation, hidden sources, outages and reconnects', async (t) => {
   const state = { ...fixtures.open, phase: 'closed', revision: 2 };
   const { events, press, shown, live, snapshot } = await mountPresentation(t, state);
-  const send = events.control;
+  const send = events.controls.present;
   for (const interrupt of [
     () => {
       press('t');

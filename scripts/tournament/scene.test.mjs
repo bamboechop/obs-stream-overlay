@@ -118,7 +118,7 @@ it('colours a published path before Advance, without filling a future slot', () 
 
 it('accepts Deck camera commands and reports the limits of a crowded draw', () => {
   const state = draw(52);
-  const { navigate, position, selected } = useNavigation(shallowRef(state));
+  const { navigate, position, selected, down, move, up } = useNavigation(shallowRef(state));
   assert.equal(navigate('zoom-out'), false);
   assert.equal(navigate('round-previous'), false);
   for (const name of [
@@ -132,10 +132,6 @@ it('accepts Deck camera commands and reports the limits of a crowded draw', () =
     'focus',
     'tree',
     'zoom-in',
-    'pan-left',
-    'pan-up',
-    'pan-right',
-    'pan-down',
     'zoom-out',
     'final',
     'matchup',
@@ -144,9 +140,24 @@ it('accepts Deck camera commands and reports the limits of a crowded draw', () =
   }
   assert.equal(selected.value.side, 'final');
   assert.equal(navigate('zoom-in'), false);
-  assert.equal(navigate('pan-up'), false);
   assert.equal(navigate('tree'), true);
   assert.equal(position.value.zoom, 1);
+  navigate('zoom-in');
+  const before = position.value;
+  assert.equal(navigate('pan-right'), false);
+  const currentTarget = {
+    getBoundingClientRect: () => ({ width }),
+    setPointerCapture() {},
+  };
+  down({
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+    currentTarget,
+  });
+  move({ clientX: 60, clientY: 80, currentTarget });
+  up();
+  assert.ok(position.value.x > before.x && position.value.y > before.y);
   assert.equal(state.currentRound, 1);
 });
 
