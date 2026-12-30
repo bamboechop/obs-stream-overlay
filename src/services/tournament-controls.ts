@@ -23,7 +23,7 @@ export type SourceControls = {
 
 // BroadcastCustomEvent confirms transport only. Return an application receipt
 // after handling the input. Nothing from OBS is a publication request.
-export function createControlReceiver(source: string, controls: SourceControls) {
+export function createControlReceiver(source: string, controls: SourceControls, owner?: { instanceId: string; origin: string }) {
   const seen = new Map<string, number>();
   return (event: Record<string, unknown>, active: boolean, live: boolean) => {
     const { action, requestId, sentAt, command } = event;
@@ -39,8 +39,12 @@ export function createControlReceiver(source: string, controls: SourceControls) 
       if (action !== 'tournament.remind' && action !== 'tournament.auto' && !(status && command === 'automatic')) {
         return;
       }
-    } else if (!(status && command === 'pace') && !(action === 'tournament.present' && typeof command === 'string')) {
-      return;
+    } else {
+      const readPace = status && command === 'pace';
+      const present = action === 'tournament.present' && typeof command === 'string';
+      if (!owner || (!readPace && !present)) {
+        return;
+      }
     }
     const now = Date.now();
     if (typeof requestId !== 'string' || requestId.length !== 36
@@ -73,6 +77,7 @@ export function createControlReceiver(source: string, controls: SourceControls) 
     if (status) {
       return {
         ...receipt,
+        ...owner,
         accepted: true,
         pace: controls.pace(),
       };
@@ -82,6 +87,7 @@ export function createControlReceiver(source: string, controls: SourceControls) 
       : { accepted: false };
     return {
       ...receipt,
+      ...owner,
       accepted: reply.accepted,
       ...(reply.held
         ? {

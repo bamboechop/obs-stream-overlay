@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
-import { it } from 'node:test';
+import { after, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createRenderer, h, nextTick, ref, shallowRef } from 'vue';
 import { useNavigation } from '../../src/components/tournament/navigation.ts';
 import { createControlReceiver } from '../../src/services/tournament-controls.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
+import { fixtureObs, fixtureOwner } from './stream-deck-fixture.mjs';
 import { createControls } from './stream-deck/controls.mjs';
+
+after(() => {
+  delete globalThis.window;
+  delete globalThis.requestAnimationFrame;
+  delete globalThis.cancelAnimationFrame;
+});
 
 // Mount the real controller. Stub the OBS stream status, event bus and sound
 // device so a test can never connect to a broadcaster or play through speakers.
@@ -48,7 +55,12 @@ async function mountPresentation(t, initial) {
         },
       },
     ],
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: {
+      middlewareMode: true,
+      ws: false,
+      hmr: false,
+      watch: null,
+    },
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => vite.close());
@@ -57,6 +69,7 @@ async function mountPresentation(t, initial) {
   const snapshot = shallowRef(initial);
   const nav = useNavigation(snapshot);
   const shown = ref(true);
+  const sourceActive = ref(true);
   let deliver;
   let controller;
   const tournament = {
@@ -67,25 +80,22 @@ async function mountPresentation(t, initial) {
       return () => {};
     },
   };
-  globalThis.window = new EventTarget();
-  globalThis.requestAnimationFrame = () => 1;
-  globalThis.cancelAnimationFrame = () => {};
+  if (!globalThis.window) {
+    globalThis.window = new EventTarget();
+    globalThis.requestAnimationFrame = () => 1;
+    globalThis.cancelAnimationFrame = () => {};
+  }
   const app = createRenderer({
     insert() {},
     remove() {},
     createElement: () => ({}),
   }).createApp({
     setup() {
-      controller = usePresentation(tournament, nav, shown);
+      controller = usePresentation(tournament, nav, shown, sourceActive);
       return () => h('div');
     },
   });
-  t.after(() => {
-    app.unmount();
-    delete globalThis.window;
-    delete globalThis.requestAnimationFrame;
-    delete globalThis.cancelAnimationFrame;
-  });
+  t.after(() => app.unmount());
   app.mount({});
   const press = key => controller.key({
     key,
@@ -99,6 +109,7 @@ async function mountPresentation(t, initial) {
     snapshot,
     deliver,
     shown,
+    sourceActive,
     live,
     plays,
     active,
@@ -113,19 +124,11 @@ it('runs an AFE-free final through Deck receipts, live transitions and an offlin
     revision: 2,
     phase: 'closed',
   });
-  const receive = createControlReceiver('Turnier', events.controls);
+  const receive = createControlReceiver('Turnier', events.controls, fixtureOwner());
   const writes = [];
-  let receipt;
-  const deck = createControls({
-    on(_, cb) {
-      receipt = cb;
-    },
-    off() {},
-    async call(method, { eventData }) {
-      assert.equal(method, 'BroadcastCustomEvent');
-      receipt(receive(eventData, shown.value, live.value));
-    },
-  }, async (target) => {
+  const obs = fixtureObs();
+  obs.on('browser', event => obs.emit('CustomEvent', receive(event, shown.value, live.value)));
+  const deck = createControls(obs, async (target) => {
     writes.push(target);
     return {
       status: 'published',
@@ -193,6 +196,123 @@ it('runs an AFE-free final through Deck receipts, live transitions and an offlin
   assert.deepEqual(plays.slice(3), ['opening', 'coin', 'result']);
   assert.equal(writes.length, 2);
 });
+
+for (const action of ['reveal', 'coin']) {
+  it(`only permits ${action} for the unique OBS receiver, even when a preview selects another match`, async (t) => {
+    const first = { ...fixtures.open.matches[0], side: 'left' };
+    const second = {
+      ...first,
+      side: 'right',
+      id: crypto.randomUUID(),
+      position: 1,
+    };
+    const state = {
+      ...fixtures.open,
+      phase: action === 'coin'
+        ? 'partial'
+        : 'closed',
+      matches: [first, second],
+      results: action === 'coin'
+        ? [first, second].map(match => ({ ...fixtures.partial.results[0], matchId: match.id }))
+        : [],
+    };
+    const preview = await mountPresentation(t, state);
+    const program = await mountPresentation(t, state);
+    preview.press('Enter');
+    program.press('ArrowRight');
+    assert.equal(preview.nav.selected.value.id, first.id);
+    assert.equal(program.nav.selected.value.id, second.id);
+
+    // Unknown source activity still allows a preview to render. Entering
+    // Program later cannot retroactively arm an earlier introduction.
+    program.sourceActive.value = undefined;
+    assert.equal(program.events.controls.present('intro').held, undefined);
+    program.sourceActive.value = true;
+    assert.equal(program.events.controls.present('inspect').held, undefined);
+
+    const obs = fixtureObs();
+    const writes = [];
+    const deck = createControls(obs, async (target) => {
+      writes.push(target);
+      return { status: 'published' };
+    }, 100);
+    t.after(deck.close);
+    const local = createControlReceiver('Turnier', preview.events.controls);
+    const connect = () => createControlReceiver('Turnier', program.events.controls, fixtureOwner());
+    let receive = connect();
+    const competitor = createControlReceiver('Turnier', preview.events.controls, fixtureOwner());
+    let other;
+    let firstReply;
+    function deliver(reply) {
+      if (reply) {
+        obs.emit('CustomEvent', reply);
+      }
+    }
+    obs.on('browser', (event) => {
+      // Even if forwarded to an ordinary preview, there is no receiver identity.
+      assert.equal(local(event, true, true), undefined);
+      if (other === 'early') {
+        deliver(competitor(event, true, true));
+      }
+      deliver(receive(event, true, true));
+      if (other === 'late' || (other === 'confirm' && event.command === 'confirm')) {
+        deliver(competitor(event, true, true));
+      }
+      if (event.command === 'intro') {
+        firstReply = event;
+      }
+    });
+
+    for (other of ['early', 'late']) {
+      assert.equal(await deck.press('intro'), 'no-receipt');
+      assert.equal(await deck.press(action), 'select-match');
+    }
+    other = undefined;
+    assert.equal(await deck.press('intro'), 'accepted');
+    deliver(competitor(firstReply, true, true));
+    assert.equal(await deck.press(action), 'select-match');
+    for (const timing of ['late', 'confirm']) {
+      assert.equal(await deck.press('intro'), 'accepted');
+      other = timing;
+      assert.equal(await deck.press(action), 'select-match');
+      other = undefined;
+    }
+
+    for (const interrupt of [
+      () => program.press('ArrowLeft'),
+      () => {
+        program.sourceActive.value = false;
+        program.sourceActive.value = true;
+      },
+      () => {
+        program.events['eventstream.disconnected']();
+        program.events['eventstream.open']();
+      },
+      () => {
+        // Same displayed matchup and hold, different OBS connection.
+        receive = connect();
+      },
+    ]) {
+      assert.equal(await deck.press('matchup'), 'accepted');
+      interrupt();
+      assert.equal(await deck.press(action), 'select-match');
+      if (program.nav.selected.value.id === first.id) {
+        program.press('ArrowRight');
+      }
+    }
+    assert.deepEqual(writes, []);
+    assert.equal(await deck.press('matchup'), 'accepted');
+    assert.equal(await deck.press(action), 'published');
+    assert.deepEqual(writes, [
+      {
+        year: state.year,
+        round: 1,
+        matchId: second.id,
+        action,
+      },
+    ]);
+  });
+}
 
 it('invalidates live holds on navigation, hidden sources, outages and reconnects', async (t) => {
   const state = { ...fixtures.open, phase: 'closed', revision: 2 };
@@ -284,7 +404,9 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
 
 it('Duell exposes a silently recovered result without replaying it or skipping the final recap exit', async (t) => {
   const { events, controller, snapshot, plays, shown } = await mountPresentation(t, {
-    ...fixtures.open, phase: 'closed', revision: 2,
+    ...fixtures.open,
+    phase: 'closed',
+    revision: 2,
   });
   const send = events.controls.present;
   assert.ok(send('intro').held);

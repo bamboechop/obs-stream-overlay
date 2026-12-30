@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { EventEmitter, once } from 'node:events';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
 import { createControlReceiver } from '../../src/services/tournament-controls.ts';
 import { createVotingReminders } from '../../src/services/voting-reminder.service.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
+import { fixtureObs, fixtureOwner } from './stream-deck-fixture.mjs';
 import { createBridge } from './stream-deck/bridge.mjs';
 import inventory from './stream-deck/buttons.json' with { type: 'json' };
 import { commands, createControls, indicators, paceKeys } from './stream-deck/controls.mjs';
@@ -142,7 +143,7 @@ it('drops duplicate and stale one-shots, reports busy or hidden reminders and pr
 
 it('uses independent, read-only polls for pace and Auto without blocking presses', async (t) => {
   const key = 'b'.repeat(64);
-  const obs = new EventEmitter();
+  const obs = fixtureObs();
   const reminders = createVotingReminders(() => {});
   reminders.update(fixtures.open);
   t.after(() => reminders.update(null));
@@ -155,15 +156,21 @@ it('uses independent, read-only polls for pace and Auto without blocking presses
       pace = command;
       return { accepted: true };
     },
-  });
+  }, fixtureOwner());
   const actions = [];
-  obs.call = async (_, { eventData }) => {
+  function dispatch(receive, eventData) {
     actions.push(eventData.action);
-    const reply = reminder(eventData, true, true) ?? presentation(eventData, true, true);
+    const reply = receive(eventData, true, true);
     assert.ok(reply);
-    assert.equal(reminder(eventData, true, true) ?? presentation(eventData, true, true), undefined);
+    assert.equal(receive(eventData, true, true), undefined);
     obs.emit('CustomEvent', reply);
-  };
+  }
+  obs.on('browser', event => dispatch(presentation, event));
+  obs.on('CustomEvent', (event) => {
+    if (event.action !== 'tournament.receipt') {
+      dispatch(reminder, event);
+    }
+  });
   const deck = createControls(obs, assert.fail);
   t.after(deck.close);
   const server = createBridge(key, deck.press, deck.selected);
@@ -206,7 +213,8 @@ it('uses independent, read-only polls for pace and Auto without blocking presses
 });
 
 function setup(t, publish, timeout) {
-  const obs = new EventEmitter();
+  const obs = fixtureObs();
+  const owner = fixtureOwner();
   const held = {
     year: 2026,
     round: 1,
@@ -220,13 +228,14 @@ function setup(t, publish, timeout) {
     obs.emit('CustomEvent', {
       action: 'tournament.receipt',
       source: 'Turnier',
+      ...owner,
       requestId: request.requestId,
       accepted: true,
       held: { ...held },
       ...values,
     });
   };
-  obs.call = async (_, { eventData }) => respond(eventData);
+  obs.on('browser', respond);
   const deck = createControls(obs, publish, timeout);
   t.after(deck.close);
   return {
@@ -246,7 +255,10 @@ it('keeps a pending pace poll separate from a hold and its publication check', a
   });
   assert.equal(await press('intro'), 'accepted');
   const pending = [];
-  obs.call = async (_, { eventData }) => pending.push(eventData);
+  obs.off('browser', respond);
+  obs.on('browser', event => event.command === 'confirm'
+    ? respond(event)
+    : pending.push(event));
   const readings = Promise.all(paceKeys.map(selected));
   const reveal = press('reveal');
   assert.deepEqual(pending.map(event => event.command), ['pace', 'inspect']);
@@ -271,13 +283,14 @@ it('does not trust a transport acknowledgement, mismatched receipt, expired hold
   assert.equal(await press('reveal'), 'select-match');
   await press('intro');
   let old;
-  obs.call = async (_, { eventData }) => {
+  obs.off('browser', respond);
+  obs.on('browser', (eventData) => {
     old = eventData;
     respond(eventData, { source: 'Toasty Voting Reminder' });
     respond(eventData, {
       requestId: randomUUID(),
     });
-  };
+  });
   assert.equal(await press('reveal'), 'select-match');
   respond(old);
   assert.equal(await press('reveal'), 'select-match');
@@ -289,10 +302,42 @@ it('does not trust a transport acknowledgement, mismatched receipt, expired hold
   assert.equal(await press('reveal'), 'unavailable');
 });
 
+for (const action of ['reveal', 'coin']) {
+  it(`refuses ${action} on changed, inactive or ambiguous OBS inputs even if only one answers`, async (t) => {
+    for (const change of [
+      obs => obs.inputs.push({ inputName: 'Copy', inputUuid: 'input-3', url: 'https://overlay.test/tournament/?second' }),
+      obs => obs.inputs.splice(0, 1),
+      obs => obs.inputs[0].inputUuid = 'replacement',
+      obs => obs.inputs[0].inputName = 'Preview',
+      obs => obs.inputs[0].url = 'https://different.test/tournament',
+      obs => obs.scene = 'Stream',
+      obs => obs.active = false,
+      obs => obs.live = false,
+    ]) {
+      const { obs, press, held } = setup(t, assert.fail);
+      if (action === 'coin') {
+        held.decision = 'pending-coin';
+      }
+      assert.equal(await press('intro'), 'accepted');
+      change(obs);
+      assert.equal(await press(action), 'select-match');
+      assert.equal(await press(action), 'select-match');
+    }
+  });
+}
+
+it('aborts on navigation during OBS verification before calling the writer', async (t) => {
+  const { press, held } = setup(t, assert.fail);
+  assert.equal(await press('matchup'), 'accepted');
+  const pending = press('reveal');
+  held.matchId = randomUUID();
+  assert.equal(await pending, 'select-match');
+});
+
 it('pins before async work, serializes simultaneous keys and consumes rejected and unknown requests', async (t) => {
   for (const status of ['rejected', 'unknown']) {
     const writes = [];
-    const { press, held, requests } = setup(t, async (target) => {
+    const { press, requests } = setup(t, async (target) => {
       writes.push(target);
       assert.ok(Object.isFrozen(target));
       return { status };
@@ -300,10 +345,14 @@ it('pins before async work, serializes simultaneous keys and consumes rejected a
     assert.equal(await press('matchup'), 'accepted');
     const pending = press('reveal');
     const competitors = ['next', 'coin', 'reveal'].map(press);
-    held.matchId = randomUUID();
     assert.deepEqual(await Promise.all(competitors), Array.from({ length: 3 }).fill('unavailable'));
     assert.equal(await pending, status);
-    assert.deepEqual(requests, ['matchup', 'inspect', 'refresh']);
+    assert.deepEqual(requests, [
+      'matchup',
+      'inspect',
+      'confirm',
+      'refresh',
+    ]);
     assert.equal(await press('reveal'), 'select-match');
     assert.equal(await press('coin'), 'select-match');
     assert.deepEqual(writes, [

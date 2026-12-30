@@ -3,7 +3,7 @@
     class="flex h-dvh w-dvw items-center justify-center overflow-hidden"
     lang="de">
     <WindowFrame
-      :active="active && available && !!snapshot"
+      :active="active !== false && available && !!snapshot"
       class="tournament"
       icon-path="/modern/programs/toasty.icon.webp"
       :style="{ transform: `scale(${Math.min(windowWidth / 1920, windowHeight / 1260)})` }"
@@ -147,10 +147,11 @@ useEventListener(document, 'visibilitychange', () => {
   }
 });
 
-// OBS browser sources can stay mounted and visible to the document while off air.
-const active = ref(true);
+// A preview can render before OBS says anything. Only a source-local
+// activation is evidence that this document has been on Program.
+const active = ref<boolean>();
 const visible = ref(true);
-const { key, frame, opening, intro, recap } = usePresentation(tournament, navigation, computed(() => active.value && visible.value));
+const { key, frame, opening, intro, recap } = usePresentation(tournament, navigation, visible, active);
 useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
   active.value = event.detail.active;
   if (active.value) {

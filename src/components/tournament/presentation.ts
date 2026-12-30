@@ -1,4 +1,4 @@
-import type { ComputedRef } from 'vue';
+import type { Ref } from 'vue';
 import type { useNavigation } from './navigation';
 import type { Pace, RevealFrame, Sequence } from './reveal';
 import type { provideTournament } from '@/composables/tournament.composable';
@@ -14,7 +14,8 @@ import { createSoundtrack } from './sound';
 export function usePresentation(
   tournament: ReturnType<typeof provideTournament>,
   navigation: ReturnType<typeof useNavigation>,
-  visible: ComputedRef<boolean>,
+  visible: Readonly<Ref<boolean>>,
+  sourceActive: Readonly<Ref<boolean | undefined>>,
 ) {
   const { snapshot } = tournament;
   const { selected, view } = navigation;
@@ -28,7 +29,7 @@ export function usePresentation(
     pace: () => pace,
   });
   const visibility = useDocumentVisibility();
-  const shown = computed(() => visible.value && visibility.value === 'visible');
+  const shown = computed(() => sourceActive.value !== false && visible.value && visibility.value === 'visible');
   let sound: ReturnType<typeof createSoundtrack> | undefined;
   let running: Sequence | undefined;
   let raf = 0;
@@ -165,7 +166,7 @@ export function usePresentation(
   function heldMatch(): HeldMatch | undefined {
     const match = selected.value;
     const state = snapshot.value;
-    if (!holdId || !connected || !onAir.value || view.value !== 'match' || !match || !state || recap.value
+    if (!holdId || sourceActive.value !== true || !connected || !onAir.value || view.value !== 'match' || !match || !state || recap.value
       || match.bye || !match.first.entryId || !match.second.entryId || state.currentRound !== match.round) {
       return;
     }
@@ -192,7 +193,7 @@ export function usePresentation(
     if (!shown.value || !selected.value || !snapshot.value) {
       return { accepted: false };
     }
-    if (command === 'inspect') {
+    if (command === 'inspect' || command === 'confirm') {
       const held = heldMatch();
       return { accepted: !!held, held };
     }
@@ -201,7 +202,9 @@ export function usePresentation(
     }
     const accepted = perform(command);
     if (accepted && (command === 'intro' || command === 'matchup')) {
-      holdId = crypto.randomUUID();
+      holdId = sourceActive.value === true
+        ? crypto.randomUUID()
+        : undefined;
       return {
         accepted,
         held: heldMatch(),
