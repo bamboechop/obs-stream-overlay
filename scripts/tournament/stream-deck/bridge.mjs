@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
-import { commands, createControls } from './controls.mjs';
+import { commands, createControls, indicators } from './controls.mjs';
 
 export const port = 17412;
 export const pairingPath = join(homedir(), '.bmb-tournament-deck.local');
@@ -16,7 +16,17 @@ export function capability(key, command) {
   return createHmac('sha256', key).update(command).digest('hex');
 }
 
-export function createBridge(key, press) {
+function indicator(res, active) {
+  if (typeof active !== 'boolean') {
+    res.writeHead(503).end('unavailable');
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+    state: active ? 'on' : 'off',
+  }));
+}
+
+export function createBridge(key, press, selected) {
   if (!/^[a-f0-9]{64}$/.test(key) || key === process.env.TOURNAMENT_LIVE_TOKEN) {
     throw new Error('Expected an independent Stream Deck pairing key');
   }
@@ -24,26 +34,36 @@ export function createBridge(key, press) {
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const { origin, host } = req.headers;
-    const command = req.url.slice(1);
+    const poll = req.url.startsWith('/status/');
+    const command = req.url.slice(poll ? '/status/'.length : 1);
+    const method = poll ? 'GET' : 'POST';
     // API Request 0.2 is a file-based Chromium plugin. Permit its opaque
-    // origin for preflight only. The POST always needs its own capability.
+    // origin for preflight. Reads and presses need the matching key.
     if (host !== `127.0.0.1:${req.socket.localPort}` || (origin && origin !== 'null')
-      || !commands.includes(command)) {
+      || !(poll ? indicators : commands).includes(command)) {
       res.writeHead(403).end();
       return;
     }
     res.setHeader('Access-Control-Allow-Origin', 'null');
     if (req.method === 'OPTIONS') {
-      res.setHeader('Access-Control-Allow-Methods', 'POST');
+      res.setHeader('Access-Control-Allow-Methods', method);
       res.setHeader('Access-Control-Allow-Headers', 'X-Deck-Key, Content-Type');
       res.writeHead(204).end();
       return;
     }
     const supplied = Buffer.from(req.headers['x-deck-key'] ?? '');
     const expected = Buffer.from(capability(key, command));
-    if (req.method !== 'POST' || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)
+    if (req.method !== method || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)
       || req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0) {
       res.writeHead(403).end();
+      return;
+    }
+    if (poll) {
+      try {
+        indicator(res, await selected(command));
+      } catch {
+        res.writeHead(503).end('unavailable');
+      }
       return;
     }
     if (busy) {
@@ -54,6 +74,10 @@ export function createBridge(key, press) {
     try {
       const status = await press(command);
       console.info(command, status);
+      if (indicators.includes(command) && ['accepted', 'enabled', 'disabled'].includes(status)) {
+        indicator(res, status !== 'disabled');
+        return;
+      }
       const ok = ['accepted', 'published', 'unchanged'].includes(status);
       res.writeHead(ok ? 200 : 409).end(status);
     } catch {
@@ -97,6 +121,6 @@ if (import.meta.main) {
       disconnected();
     }
   }
-  createBridge(key, command => controls?.press(command) ?? 'offline')
+  createBridge(key, command => controls?.press(command) ?? 'offline', command => controls?.selected(command))
     .listen(port, '127.0.0.1', connect);
 }

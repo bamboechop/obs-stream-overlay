@@ -2,32 +2,42 @@ import { randomUUID } from 'node:crypto';
 import { sendLiveCommand } from '../live.mjs';
 import inventory from './buttons.json' with { type: 'json' };
 
-// Folder navigation, scene changes and visibility never reach the bridge.
+export const paceKeys = inventory.buttons.filter(button => button.states.active).map(button => button.id);
+export const indicators = [...paceKeys, 'reminders'];
+
+// Folder navigation, scene changes and source visibility never reach the bridge.
 export const commands = inventory.buttons
-  .filter(button => button.states.default && !Object.hasOwn(inventory.layout, button.id))
+  .filter(button => indicators.includes(button.id) || (button.states.default && !Object.hasOwn(inventory.layout, button.id)))
   .map(button => button.id);
 
 export function createControls(obs, publish = sendLiveCommand, timeout = 1800) {
   let held;
-  let pending;
+  const pending = new Map();
+  const reads = new Map();
   let busy = false;
   let closed = false;
 
   function receipt(event) {
-    if (pending && event.action === 'tournament.receipt' && event.source === pending.source
-      && event.requestId === pending.requestId) {
-      pending.finish(event);
+    const request = pending.get(event.requestId);
+    if (request && event.action === 'tournament.receipt' && event.source === request.source) {
+      request.finish(event);
     }
   }
   obs.on('CustomEvent', receipt);
 
-  // One short-lived request, never a queue. OBS can deliver the receipt
-  // before the RPC resolves. Losing the connection cancels the waiter.
+  // A read-only indicator poll must never block or satisfy a key press.
+  // Register before calling OBS, as the receipt can precede the RPC response.
   function ask(command) {
-    const reminder = command === 'remind';
+    const reminder = ['remind', 'reminders', 'automatic'].includes(command);
+    const actions = {
+      remind: 'tournament.remind',
+      reminders: 'tournament.auto',
+      automatic: 'tournament.status',
+      pace: 'tournament.status',
+    };
     const requestId = randomUUID();
     const eventData = {
-      action: reminder ? 'tournament.remind' : 'tournament.present',
+      action: actions[command] ?? 'tournament.present',
       command,
       requestId,
       sentAt: Date.now(),
@@ -35,19 +45,38 @@ export function createControls(obs, publish = sendLiveCommand, timeout = 1800) {
     return new Promise((resolve) => {
       const timer = setTimeout(finish, timeout);
       function finish(event) {
-        if (pending?.requestId === requestId) {
+        if (pending.delete(requestId)) {
           clearTimeout(timer);
-          pending = undefined;
           resolve(event);
         }
       }
-      pending = {
+      pending.set(requestId, {
         source: reminder ? 'Toasty Voting Reminder' : 'Turnier',
-        requestId,
         finish,
-      };
+      });
       obs.call('BroadcastCustomEvent', { eventData }).catch(() => finish());
     });
+  }
+
+  async function selected(command) {
+    if (closed || !indicators.includes(command)) {
+      return;
+    }
+    const field = command === 'reminders'
+      ? 'automatic'
+      : 'pace';
+    if (!reads.has(field)) {
+      reads.set(field, ask(field).finally(() => reads.delete(field)));
+    }
+    const reply = await reads.get(field);
+    if (!closed && reply?.accepted === true) {
+      if (field === 'automatic' && typeof reply.automatic === 'boolean') {
+        return reply.automatic;
+      }
+      if (field === 'pace' && paceKeys.includes(reply.pace)) {
+        return reply.pace === command;
+      }
+    }
   }
 
   async function live(action) {
@@ -101,12 +130,7 @@ export function createControls(obs, publish = sendLiveCommand, timeout = 1800) {
       if (command === 'coin' || command === 'reveal') {
         return await live(command);
       }
-      const keepsSelection = [
-        'quick',
-        'normal',
-        'dramatic',
-        'remind',
-      ].includes(command);
+      const keepsSelection = indicators.includes(command) || command === 'remind';
       if (!keepsSelection) {
         held = undefined;
       }
@@ -120,6 +144,12 @@ export function createControls(obs, publish = sendLiveCommand, timeout = 1800) {
       if (command === 'intro' || command === 'matchup') {
         held = reply.held;
       }
+      if (command === 'reminders') {
+        if (typeof reply.automatic !== 'boolean') {
+          return 'no-receipt';
+        }
+        return reply.automatic ? 'enabled' : 'disabled';
+      }
       return 'accepted';
     } finally {
       busy = false;
@@ -129,9 +159,11 @@ export function createControls(obs, publish = sendLiveCommand, timeout = 1800) {
   function close() {
     closed = true;
     held = undefined;
-    pending?.finish();
+    for (const request of pending.values()) {
+      request.finish();
+    }
     obs.off('CustomEvent', receipt);
   }
 
-  return { press, close };
+  return { press, selected, close };
 }

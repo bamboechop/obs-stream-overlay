@@ -8,14 +8,17 @@ import { createVotingReminders } from '../../src/services/voting-reminder.servic
 import fixtures from './fixtures.json' with { type: 'json' };
 import { createBridge } from './stream-deck/bridge.mjs';
 import inventory from './stream-deck/buttons.json' with { type: 'json' };
-import { commands, createControls } from './stream-deck/controls.mjs';
+import { commands, createControls, indicators, paceKeys } from './stream-deck/controls.mjs';
 import { requestSettings } from './stream-deck/pair.mjs';
 
-it('fits every button and icon on the three 5×3 pages, reserving Back and separating publication', () => {
+it('fits two 5×3 pages and reserves the empty slot and selected pacing states', () => {
   const keys = inventory.buttons.map(item => item.id);
   const icons = inventory.buttons.flatMap(item => Object.values(item.states)).filter(Boolean);
-  assert.equal(new Set(icons).size, 36);
-  assert.equal(new Set(keys).size, 33);
+  assert.equal(new Set(icons).size, 34);
+  assert.equal(new Set(keys).size, 28);
+  assert.deepEqual(Object.keys(inventory.layout), ['turnier', 'views']);
+  assert.equal(inventory.layout.views[1][4], null);
+  assert.deepEqual(paceKeys, ['quick', 'normal', 'dramatic']);
   for (const page of Object.values(inventory.layout)) {
     assert.equal(page.length, 3);
     assert.ok(page.every(row => row.length === 5));
@@ -23,8 +26,27 @@ it('fits every button and icon on the three 5×3 pages, reserving Back and separ
   }
   assert.deepEqual(new Set(Object.values(inventory.layout).flat(2).filter(Boolean)), new Set(keys));
   assert.deepEqual(inventory.layout.turnier[2].slice(3), ['reveal', 'coin']);
-  assert.equal(commands.length, 26);
+  assert.equal(commands.length, 23);
+  assert.equal(commands.some(id => id.startsWith('pan')), false);
+  assert.equal(commands.includes('reminders'), true);
   assert.throws(() => requestSettings('x', 'advance'));
+});
+
+it('embeds distinct images and only polls the four indicators', () => {
+  for (const command of commands) {
+    const settings = requestSettings('x', command);
+    if (indicators.includes(command)) {
+      assert.equal(settings.poll_status, true);
+      assert.equal(settings.poll_status_frequency, 1);
+      assert.equal(settings.poll_status_parse, false);
+      assert.match(settings.image_matched, /^data:image\//);
+      assert.match(settings.image_unmatched, /^data:image\//);
+      assert.notEqual(settings.image_matched, settings.image_unmatched);
+    } else {
+      assert.equal(settings.poll_status_url, undefined);
+      assert.equal(settings.response_parse, undefined);
+    }
+  }
 });
 
 it('authenticates each loopback POST independently and acknowledges only accepted input', async (t) => {
@@ -79,7 +101,7 @@ it('drops duplicate and stale one-shots, reports busy or hidden reminders and pr
   });
   timers.update(fixtures.open);
   t.after(() => timers.update(null));
-  const receive = createControlReceiver('Toasty Voting Reminder', undefined, timers.remind);
+  const receive = createControlReceiver('Toasty Voting Reminder', { reminders: timers });
   const event = {
     action: 'tournament.remind',
     requestId: randomUUID(),
@@ -105,6 +127,71 @@ it('drops duplicate and stale one-shots, reports busy or hidden reminders and pr
   timers.update(fixtures.open);
   receive({ action: event.action }, true, true);
   assert.deepEqual(cues, ['reminder', 'reminder']);
+});
+
+it('uses independent, read-only polls for pace and Auto without blocking presses', async (t) => {
+  const key = 'b'.repeat(64);
+  const obs = new EventEmitter();
+  const reminders = createVotingReminders(() => {});
+  reminders.update(fixtures.open);
+  t.after(() => reminders.update(null));
+  const reminder = createControlReceiver('Toasty Voting Reminder', { reminders });
+  let pace = 'normal';
+  const presentation = createControlReceiver('Turnier', {
+    pace: () => pace,
+    present(command) {
+      assert.ok(paceKeys.includes(command));
+      pace = command;
+      return { accepted: true };
+    },
+  });
+  const actions = [];
+  obs.call = async (_, { eventData }) => {
+    actions.push(eventData.action);
+    const reply = reminder(eventData, true, true) ?? presentation(eventData, true, true);
+    assert.ok(reply);
+    assert.equal(reminder(eventData, true, true) ?? presentation(eventData, true, true), undefined);
+    obs.emit('CustomEvent', reply);
+  };
+  const deck = createControls(obs, assert.fail);
+  t.after(deck.close);
+  const server = createBridge(key, deck.press, deck.selected);
+  t.after(() => server.close());
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  async function request(command, poll = true, override) {
+    const settings = requestSettings(key, command);
+    const url = new URL(poll ? settings.poll_status_url : settings.request_url);
+    url.port = server.address().port;
+    const method = override ?? (poll ? settings.poll_status_method : settings.request_method);
+    const response = await fetch(url, {
+      method,
+      headers: { 'X-Deck-Key': settings.request_headers.split(': ')[1] },
+    });
+    if (override) {
+      assert.equal(response.status, 403);
+      return;
+    }
+    assert.equal(response.status, 200);
+    if (indicators.includes(command)) {
+      assert.equal(settings.response_parse_field, 'state');
+      return (await response.json()).state === settings.response_parse_value;
+    }
+  }
+  await request('reminders', true, 'POST');
+  await request('reminders', false, 'GET');
+  assert.equal(await request('reminders'), true);
+  assert.equal(await request('quick'), false);
+  assert.equal(await request('normal'), true);
+  assert.deepEqual(actions, Array.from({ length: 3 }).fill('tournament.status'));
+  assert.equal(await request('reminders', false), false);
+  assert.equal(await request('reminders'), false);
+  await request('remind', false);
+  assert.equal(reminders.automatic, false);
+  assert.equal(await request('dramatic', false), true);
+  assert.deepEqual(await Promise.all(paceKeys.map(deck.selected)), [false, false, true]);
+  pace = 'quick';
+  assert.deepEqual(await Promise.all(paceKeys.map(deck.selected)), [true, false, false]);
+  assert.equal(await request('reminders', false), true);
 });
 
 function setup(t, publish, timeout) {
@@ -139,6 +226,29 @@ function setup(t, publish, timeout) {
     ...deck,
   };
 }
+
+it('keeps a pending pace poll separate from a hold and its publication check', async (t) => {
+  const writes = [];
+  const { obs, press, selected, respond, close } = setup(t, async (target) => {
+    writes.push(target.action);
+    return { status: 'published' };
+  });
+  assert.equal(await press('intro'), 'accepted');
+  const pending = [];
+  obs.call = async (_, { eventData }) => pending.push(eventData);
+  const readings = Promise.all(paceKeys.map(selected));
+  const reveal = press('reveal');
+  assert.deepEqual(pending.map(event => event.command), ['pace', 'inspect']);
+  respond(pending[0], { pace: 'normal' });
+  assert.deepEqual(await readings, [false, true, false]);
+  assert.deepEqual(writes, []);
+  respond(pending[1]);
+  assert.equal(await reveal, 'published');
+  assert.deepEqual(writes, ['reveal']);
+  const disconnected = selected('normal');
+  close();
+  assert.equal(await disconnected, undefined);
+});
 
 it('does not trust a transport acknowledgement, mismatched receipt, expired hold or disconnected OBS', async (t) => {
   const { obs, press, close, held, respond } = setup(t, assert.fail, 25);
