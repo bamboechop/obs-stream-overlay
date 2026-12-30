@@ -12,7 +12,7 @@
     "directory": "icons",
     "format": "PNG",
     "sizePx": 144,
-    "labels": "German labels in artwork, no Stream Deck title overlay. Keep letters legible at 72 px.",
+    "labels": "Use each German label as the native Stream Deck title, bottom-aligned in the reserved space. Keep labels out of the PNGs. The LIVE warning stays in the artwork.",
     "states": "One file per listed state. On and off show scene activity, window visibility or automatic reminders. Give the selected pace a visible marker and stronger outline, also recognizable without color. Back uses the native key on both pages. Leave empty slots blank.",
     "publication": "Reserve a prominent LIVE badge and a distinct warning border for Aufdecken and Münze only. Use different symbols for the two actions. Give Replay a circular playback arrow and the regular presentation style."
   },

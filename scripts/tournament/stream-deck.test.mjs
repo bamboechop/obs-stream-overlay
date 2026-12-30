@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
+import { readFileSync } from 'node:fs';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
 import { createControlReceiver } from '../../src/services/tournament-controls.ts';
@@ -32,16 +33,26 @@ it('fits two 5×3 pages and reserves the empty slot and selected pacing states',
   assert.throws(() => requestSettings('x', 'advance'));
 });
 
-it('embeds distinct images and only polls the four indicators', () => {
+it('ships the complete 144px PNG inventory and maps indicator states to the right artwork', () => {
+  const files = inventory.buttons.flatMap(item => Object.values(item.states)).filter(Boolean);
+  const images = new Map();
+  for (const file of files) {
+    const png = readFileSync(new URL(`./stream-deck/icons/${file}`, import.meta.url));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', file);
+    assert.equal(png.readUInt32BE(16), 144, file);
+    assert.equal(png.readUInt32BE(20), 144, file);
+    images.set(file, `data:image/png;base64,${png.toString('base64')}`);
+  }
+  assert.equal(new Set(images.values()).size, 34);
   for (const command of commands) {
     const settings = requestSettings('x', command);
     if (indicators.includes(command)) {
       assert.equal(settings.poll_status, true);
       assert.equal(settings.poll_status_frequency, 1);
       assert.equal(settings.poll_status_parse, false);
-      assert.match(settings.image_matched, /^data:image\//);
-      assert.match(settings.image_unmatched, /^data:image\//);
-      assert.notEqual(settings.image_matched, settings.image_unmatched);
+      const auto = command === 'reminders';
+      assert.equal(settings.image_matched, images.get(`${command}-${auto ? 'on' : 'active'}.png`));
+      assert.equal(settings.image_unmatched, images.get(`${command}-${auto ? 'off' : 'inactive'}.png`));
     } else {
       assert.equal(settings.poll_status_url, undefined);
       assert.equal(settings.response_parse, undefined);
