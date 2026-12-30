@@ -6,12 +6,12 @@ import { createControlReceiver } from '@/services/tournament-controls';
 
 export function useTournamentObs(sourceName: string, controls: SourceControls) {
   const onAir = ref(false);
-  const presentation = 'present' in controls;
-  // An ordinary /tournament tab is a local preview. The shared input's
-  // videoActive flag says nothing about which document is on Program.
-  if (presentation && (window.top !== window || !('obsstudio' in window) || !window.obsstudio)) {
+  // Only OBS sources may handle Deck commands. A browser preview would
+  // otherwise see the same input activity and stream status as the real source.
+  if (window.top !== window || !('obsstudio' in window) || !window.obsstudio) {
     return onAir;
   }
+  const presentation = 'present' in controls;
   let current: OBSWebSocket | undefined;
   let retry: number | undefined;
   let browserCommand: ((data: Record<string, unknown>) => void) | undefined;

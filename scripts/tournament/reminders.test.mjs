@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import OBSWebSocket from 'obs-websocket-js';
+import { createServer } from 'vite';
+import { createRenderer, h, watch } from 'vue';
 import { createTournamentSync } from '../../src/services/tournament.service.ts';
 import { createVotingReminders } from '../../src/services/voting-reminder.service.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
@@ -48,6 +52,82 @@ function setup(t, random = 0) {
     cues: () => cues,
   };
 }
+
+it('only the OBS reminder source answers Auto, status and manual commands alongside a browser preview', async (t) => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const vite = await createServer({
+    root,
+    configFile: false,
+    envDir: false,
+    resolve: {
+      alias: { '@': `${root}src` },
+    },
+    server: { middlewareMode: true, ws: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => vite.close());
+  const { useTournamentObs } = await vite.ssrLoadModule('/src/composables/tournament-obs.composable.ts');
+  const sockets = [];
+  const replies = [];
+  t.mock.method(OBSWebSocket.prototype, 'connect', async function () {
+    sockets.push(this);
+  });
+  t.mock.method(OBSWebSocket.prototype, 'call', async (method, data) => {
+    if (method === 'BroadcastCustomEvent') {
+      replies.push(data.eventData);
+    }
+    return { outputActive: true, videoActive: true };
+  });
+  const renderer = createRenderer({
+    insert() {},
+    remove() {},
+    createElement: () => ({}),
+  });
+  const cues = [];
+  function mount(name, obsstudio) {
+    globalThis.window = { obsstudio, clearTimeout };
+    window.top = window;
+    const reminders = createVotingReminders((_, audible) => {
+      if (audible) {
+        cues.push(name);
+      }
+    });
+    const app = renderer.createApp({
+      setup() {
+        const live = useTournamentObs('Toasty Voting Reminder', { reminders });
+        watch(live, active => reminders.update(active ? open : null));
+        return () => h('div');
+      },
+    });
+    app.mount({});
+    t.after(() => app.unmount());
+    t.after(() => reminders.update(null));
+    return reminders;
+  }
+  const preview = mount('preview');
+  const source = mount('source', {});
+  t.after(() => delete globalThis.window);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sockets.length, 1);
+  function send(action, command) {
+    const event = {
+      action,
+      command,
+      sentAt: Date.now(),
+      requestId: crypto.randomUUID(),
+    };
+    for (const socket of sockets) {
+      socket.emit('CustomEvent', event);
+    }
+  }
+  send('tournament.auto', 'reminders');
+  send('tournament.status', 'automatic');
+  send('tournament.remind', 'remind');
+  assert.equal(preview.automatic, true);
+  assert.equal(source.automatic, false);
+  assert.deepEqual(replies.map(reply => reply.automatic ?? reply.accepted), [false, false, true]);
+  assert.deepEqual(cues, ['source']);
+});
 
 it('disables automatic reminders only, preserving manual prompts and announcements', (t) => {
   const { reminders, current, tick, cues } = setup(t);
