@@ -223,9 +223,16 @@ export function usePresentation(
       pace = command;
       return true;
     }
-    if (command === 'matchup' && recap.value) {
-      recap.value = false;
-      return true;
+    if (command === 'matchup') {
+      if (recap.value) {
+        recap.value = false;
+        return true;
+      }
+      // Recovery keeps an introduction anonymous. Duell explicitly opts in
+      // to the saved score without starting a replay or its soundtrack.
+      if (intro.value && state.results.some(item => item.matchId === match.id)) {
+        reset();
+      }
     }
     if (command !== 'intro' && command !== 'recap' && command !== 'replay') {
       return navigation.navigate(command);

@@ -282,6 +282,39 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
   assert.equal(active.size, 0);
 });
 
+it('Duell exposes a silently recovered result without replaying it or skipping the final recap exit', async (t) => {
+  const { events, controller, snapshot, plays, shown } = await mountPresentation(t, {
+    ...fixtures.open, phase: 'closed', revision: 2,
+  });
+  const send = events.controls.present;
+  assert.ok(send('intro').held);
+  events['eventstream.disconnected']();
+  snapshot.value = null;
+  await nextTick();
+  snapshot.value = fixtures.partial;
+  events['eventstream.open']();
+  await nextTick();
+  assert.equal(controller.intro.value, true);
+  assert.equal(send('matchup').held.decision, 'pending-coin');
+  assert.equal(controller.intro.value, false);
+  assert.equal(controller.opening.value, false);
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
+
+  snapshot.value = fixtures.revealed;
+  await nextTick();
+  assert.equal(send('recap').accepted, true);
+  shown.value = false;
+  shown.value = true;
+  assert.equal(send('matchup').accepted, true);
+  assert.equal(controller.recap.value, false);
+  assert.equal(controller.intro.value, true);
+  assert.equal(send('matchup').held.decision, 'coin');
+  assert.equal(controller.intro.value, false);
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening', 'opening']);
+});
+
 it('allows a confirmed decision to end a recovered hold', async (t) => {
   const { press, controller, snapshot, deliver, shown, plays } = await mountPresentation(t, fixtures.partial);
   press('o');
