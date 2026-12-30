@@ -13,24 +13,27 @@ The [button inventory](buttons.json) maps **Default Profile → Stream → Turni
 | Ansicht | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- |
 | Zurück | Links | Rechts | Fokus | Finale |
-| Runde − | Aktuell | Runde + | Rückblick | Versetzen |
+| Runde − | Aktuell | Runde + | Rückblick | *(empty)* |
 | Zoom − | Zoom + | Schnell | Normal | Dramatik |
 
-Versetzen moves the zoomed viewport. Hoch is at row 1 column 3, Links and Rechts at row 2 columns 2 and 4, Runter at row 3 column 3. Baum resets zoom. Runde − and Runde + browse the draw. Aktuell selects the first contest in the current round. Previous and next skip byes and stop at either end.
+Leave row 2 column 5 of Ansicht empty. To pan, zoom in and drag the board with the mouse in OBS **Interact**. Baum resets zoom. Runde − and Runde + browse the draw. Aktuell selects the first contest in the current round. Previous and next skip byes and stop at either end.
 
 1. Use **Turnier** to take the dedicated scene to Program. Check **Anzeige** is on. Choose a match and pace. **Intro** holds the pairing anonymously. **Duell** shows the matchup with any existing public result, or returns from the final recap to the anonymous introduction. Use **Finale → Rückblick**, return to Turnier, then **Duell** for the final.
-2. With the stream live and the round already closed, check the exact pairing on Program. Press **Aufdecken** once. Publication is immediate for both viewer clients. A tie, including 0–0, waits at **Münze werfen**. Press **Münze** separately. Leave the pairing on screen through the result. A new pairing needs its own Intro or Duell.
+2. With the stream live and the round already closed, check the exact pairing on Program. The two **LIVE** keys in the lower right publish immediately. Press **Aufdecken** once. A tie, including 0–0, waits at **Münze werfen**. Press **Münze** separately. Leave the pairing on screen through the result. A new pairing needs its own Intro or Duell.
 3. For an existing result, use **Intro → Replay** to replay the stored score and toss, including after an offline bulk reveal. Replay alone also works. A pending tie remains undecided. The champion appears only after the organizer crowns the winner. Use **Anzeige** to hide the window or **Stream** to return.
-4. During open voting on Stream, **Auto** controls the reminder input. Off suppresses periodic, ad and manual prompts. **Erinnern** requests one eligible reminder. A hidden input, a poll, a wheel, an ad or an existing notice can suppress it. No missed notice is queued.
+4. **Auto** switches periodic and ad-break reminders on or off. It leaves the OBS input, manual reminders and round announcements alone. **Erinnern** requests one reminder during open voting even with Auto off. Keep the input visible on Program. A poll, a wheel, an existing notice, an ad or the ten seconds after an ad can suppress it. No missed notice is queued.
+
+On Ansicht the marked **Schnell**, **Normal** or **Dramatik** key reflects the overlay selection, including changes in OBS Interact. Reloading the tournament source restores Normal. Auto defaults to on and persists in the reminder browser's local storage when available. Check for an alert before relying on any displayed state.
 
 ## Configure once
 
 Use Node 24 and the locked dependencies from the repository root. Keep an export or verified copy of the active Default Profile before editing it. Two profiles can have the same display name. Check the existing Stream and Recording folders and leave the parent buttons alone. Build a test copy away from any served `dist`.
 
 1. In a disposable OBS collection follow the [scene](../scene.md) and [reminder](../voting-reminders.md) setup. Reuse one input per name, keep hidden inputs loaded and avoid refreshing on scene changes. Set the overlay's existing WebSocket and public API settings. For the bridge use authenticated local OBS WebSocket on port 4455. No browser URL switching or open admin tab is needed.
-2. Inside Turnier create the two nested folders in the grids. Use the following plugin bindings. The scene keys target **Program** even in Studio Mode. OBS Tools resolves source names like the existing webcam key. Elgato Source Visibility instead needs the actual scene-item IDs. It can replace those two bindings after the items exist, provided the correct collection, scene and source are selected.
-3. For fresh pairing, in Windows PowerShell from this repository run `node scripts/tournament/stream-deck/pair.mjs`. This creates or reuses `$HOME\.bmb-tournament-deck.local` and writes private settings to `$HOME\.bmb-tournament-buttons.local`. It refuses to overwrite a previous settings export. Skip pairing on an already configured machine. Copy each entry into **API Request** by ID, using POST, the exact loopback URL and request header, empty body, polling and parsing off, and the success indicator on. Protect the export, profile backups and plugin diagnostics as local credentials. Remove the export after setup. Never share them or commit them.
-4. Use the inventory's 144×144 PNGs when available. Hide the title overlay for labelled artwork. Assign Elgato scene state 0 to on and 1 to off. For OBS Tools choose the enabled and disabled files from a stable local directory. Keep German titles when operating without artwork.
+2. Create only the **Ansicht** folder inside Turnier. Keep both native Back actions. Use the following plugin bindings. The scene keys target **Program** even in Studio Mode. OBS Tools resolves the Anzeige source by name like the existing webcam key. Auto uses the bridge. Leave the reminder input enabled after completing its setup.
+3. For fresh pairing, in Windows PowerShell from this repository run `node scripts/tournament/stream-deck/pair.mjs`. This creates or reuses `$HOME\.bmb-tournament-deck.local` and writes private settings to `$HOME\.bmb-tournament-buttons.local`. It refuses to overwrite a previous settings export. Skip pairing on an already configured machine. Copy each entry into **API Request** by ID, using POST, the exact loopback URL and request header, empty body and the success indicator on. Protect the export, profile backups and plugin diagnostics as local credentials. Remove the export after setup. Never share them or commit them.
+4. For **Auto** and the three pace keys enable response parsing. Match JSON field `state` to `on`. Poll the exported status URL once per second with GET and the same header and parsing rules. Use the matched and unmatched images from the settings or select the corresponding on/off or active/inactive PNGs in the plugin. Leave custom key images and title overlays off on these four keys so the plugin can draw them. Leave parsing and polling off on all other keys.
+   Use the inventory's 144×144 PNGs. Assign Elgato scene state 0 to on and 1 to off. For OBS Tools choose the enabled and disabled files from a stable local directory. Hide the title overlay for labelled artwork. Without PNGs the pairing script embeds German status text for the four indicators. Use German titles on static keys and flag only the two publication keys with **LIVE**. Keep **Replay** visually separate.
 5. Provide `TOURNAMENT_OBS_PASSWORD` through the organizer process environment. Only for authorized live operation, supply `TOURNAMENT_API_BASE_URL` and `TOURNAMENT_LIVE_TOKEN` from the [backend setup](../README.md). Use a dedicated token distinct from the relay and pairing keys. Leave both live settings absent for presentation-only operation. Keep organizer settings out of Vite, URLs, OBS and the profile.
 6. Start `node scripts/tournament/stream-deck/bridge.mjs` in that PowerShell session. It binds only to `127.0.0.1:17412`. Keep the console visible for command outcomes. Stop with Ctrl+C. There is no auto-start or background installation.
 
@@ -39,15 +42,15 @@ Use Node 24 and the locked dependencies from the repository root. Keep an export
 | Turnier | Elgato OBS Studio → Scene | Toasty des Jahres |
 | Stream | Elgato OBS Studio → Scene | Stream |
 | Anzeige | OBS Tools → Source Visibility | Toasty des Jahres → Turnier |
-| Auto | OBS Tools → Source Visibility | Stream → Toasty Voting Reminder |
-| Ansicht, Versetzen | Create Folder | Native subfolders with Back |
-| Remaining 26 | API Request 0.2 | One local POST per key release |
+| Ansicht | Create Folder | Native subfolder with Back |
+| Auto, Schnell, Normal, Dramatik | API Request 0.2 | One local POST per release and read-only GET while visible |
+| Remaining 19 | API Request 0.2 | One local POST per key release |
 
 ## Receipts and recovery
 
 The bridge accepts only the button's own header and exact route. The installed file-based plugin can preflight from the opaque origin. The local key is independent of the OBS password and backend credentials. A request never supplies a match ID or backend URL. Only use the bridge on a trusted organizer computer.
 
-For presentation, OBS `BroadcastCustomEvent` carries `tournament.present` or `tournament.remind`, command, requestId and sentAt. The active source drops duplicates and requests older than 1.5 seconds. Its `tournament.receipt` must match the request and source within 1.8 seconds. Green indicates accepted input. For playback it means the sequence started. Only confirmed adjacent SSE updates drive live animations. The HTTP acknowledgement never starts a second show.
+OBS `BroadcastCustomEvent` carries `tournament.present`, `tournament.remind`, `tournament.auto` or `tournament.status`, plus command, requestId and sentAt. The source drops duplicates and requests older than 1.5 seconds. Its `tournament.receipt` must match the request and source within 1.8 seconds. Status reads cannot change a selection, interrupt a press or publish. Green indicates accepted input. For playback it means the sequence started. Only confirmed adjacent SSE updates drive live animations. The HTTP acknowledgement never starts a second show.
 
 Intro or Duell establishes a unique hold for an eligible matchup on Program. The bridge pins year, round, match ID and action synchronously at the live press. It checks the current hold and decision again over OBS before calling the delegated transport. A scene change, keyboard navigation away, loss of stream, reconnect or failed snapshot invalidates selection. Simultaneous requests are refused. No command is retried automatically.
 
@@ -58,9 +61,9 @@ Intro or Duell establishes a unique hold for an eligible matchup on Program. The
 | ignored, busy, unavailable | Check the view, bounds, pace and active cue. Wait for the current action to finish. |
 | offline, no-receipt, select-match | Verify OBS, source spelling, visibility, stream and SSE. The bridge reconnects every five seconds. Check the screen and reselect with Intro or Duell. |
 | rejected, unknown, missing green tick | A timeout can follow a commit. Check the exact public result before retrying. Rejected, ambiguous and unchanged replies request a silent refresh. The reader also polls every 15 seconds. Verify credentials and round state. Retry only the same action on the same still-unpublished target. |
-| Alert with no console entry | Check the bridge process, port and paired header. For a lost pairing key, pair afresh and replace all 26 headers. |
+| Alert or stale indicator | Check the bridge process, port, paired header and that the matching OBS input is loaded. Polls fail while disconnected. Wait for a fresh reading before toggling Auto again. For a lost pairing key, pair afresh and replace all 23 headers. |
 
-For rollback stop the bridge and revoke the delegated backend token if issued. With Stream Deck fully closed, restore only the original Turnier page and its assets from the backup. Remove only the two new child pages after checking their folder references. Keep subsequent unrelated profile edits. Restore the complete backup only if no intervening edits need preserving. Stopping or rolling back controls cannot undo a public result.
+For rollback restore Auto to the desired setting before stopping the bridge. Revoke the delegated backend token if issued. With Stream Deck fully closed, restore only the original Turnier page and its assets from the backup. Remove the new Ansicht page after checking its folder references. Keep subsequent unrelated profile edits. Restore the complete backup only if no intervening edits need preserving. Stopping or rolling back controls cannot undo a public result.
 
 ## Test boundary
 
