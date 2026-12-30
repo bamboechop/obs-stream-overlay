@@ -49,6 +49,78 @@ function setup(t, random = 0) {
   };
 }
 
+it('disables automatic reminders only, preserving manual prompts and announcements', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  assert.equal(reminders.automatic, true);
+  assert.equal(reminders.remind(), true);
+  assert.equal(reminders.toggleAutomatic(), false);
+  assert.equal(current().kind, 'reminder');
+  tick(20_000);
+  tick(2_000_000);
+  assert.equal(current(), null);
+  assert.equal(cues(), 1);
+  reminders.ad(Date.now(), 30);
+  assert.equal(current(), null);
+  assert.equal(reminders.remind(), false);
+  tick(40_000);
+  reminders.blockUntil(Date.now() + 500);
+  assert.equal(reminders.remind(), false);
+  tick(500);
+  assert.equal(reminders.remind(), true);
+  assert.equal(cues(), 2);
+  reminders.ad(Date.now(), 30);
+  assert.equal(current(), null);
+  reminders.update(null);
+  reminders.update(open);
+  tick(40_000);
+  assert.equal(reminders.automatic, false);
+  reminders.announce('open');
+  assert.equal(current().kind, 'open');
+  reminders.update({ ...open, phase: 'closed' });
+  reminders.announce('close');
+  assert.equal(current().kind, 'close');
+  assert.equal(reminders.remind(), false);
+});
+
+it('cancels a periodic or ad appearance and starts a fresh interval on re-enable', (t) => {
+  const { reminders, current, tick, cues } = setup(t);
+  reminders.update(open);
+  tick(1_200_000);
+  assert.equal(current().kind, 'reminder');
+  reminders.toggleAutomatic();
+  assert.equal(current(), null);
+  reminders.toggleAutomatic();
+  reminders.ad(Date.now(), 60);
+  assert.equal(current().kind, 'reminder');
+  reminders.toggleAutomatic();
+  assert.equal(current(), null);
+  reminders.toggleAutomatic();
+  assert.equal(reminders.remind(), false);
+  tick(1_199_999);
+  assert.equal(current(), null);
+  tick(1);
+  assert.equal(cues(), 2);
+});
+
+it('restores Auto on source reload without changing the saved rotation', (t) => {
+  const store = new Map();
+  globalThis.window = {
+    localStorage: {
+      getItem: key => store.get(key),
+      setItem: (key, value) => store.set(key, value),
+    },
+  };
+  t.after(() => {
+    delete globalThis.window;
+  });
+  const source = createVotingReminders(() => {});
+  source.toggleAutomatic();
+  assert.equal(createVotingReminders(() => {}).automatic, false);
+  source.toggleAutomatic();
+  assert.equal(createVotingReminders(() => {}).automatic, true);
+});
+
 it('waits 20–30 minutes, rotates only playable matches and resets from dismissal', (t) => {
   const { reminders, current, tick, cues, slides } = setup(t, 0.75);
   const delay = 27.5 * 60_000;
