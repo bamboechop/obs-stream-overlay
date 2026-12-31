@@ -16,12 +16,14 @@ The [button inventory](buttons.json) maps **Default Profile → Stream → Turni
 | Runde − | Aktuell | Runde + | Rückblick | *(empty)* |
 | Zoom − | Zoom + | Schnell | Normal | Dramatik |
 
-Leave row 2 column 5 of Ansicht empty. To pan, zoom in and drag the board with the mouse in OBS **Interact**. Baum resets zoom. Runde − and Runde + browse the draw. Aktuell selects the first contest in the current round. Previous and next skip byes and stop at either end.
+Leave row 2 column 5 of Ansicht empty. To pan, zoom in and drag the board with the mouse in OBS **Interact**. Baum resets zoom. Runde − and Runde + browse the draw. Aktuell selects the first contest in the current round. Previous and next skip byes and stop at either end. In matchup view, **Vorheriges** and **Nächstes** stop on the new title. Use **Intro**, **Duell** or **Replay** to continue. Public bracket views still show published results.
 
 1. Use **Turnier** to take the dedicated scene to Program. Check **Anzeige** is on. Choose a match and pace. **Intro** holds the pairing anonymously. **Duell** shows the matchup with any existing public result, or returns from the final recap to the anonymous introduction. Use **Finale → Rückblick**, return to Turnier, then **Duell** for the final.
 2. With the stream live and the round already closed, check the exact pairing on Program. The two **LIVE** keys in the lower right publish immediately. Press **Aufdecken** once. A tie, including 0–0, waits at **Münze werfen**. Press **Münze** separately. Leave the pairing on screen through the result. A new pairing needs its own Intro or Duell.
 3. For an existing result, use **Intro → Replay** to replay the stored score and toss, including after an offline bulk reveal. Replay alone also works. A pending tie remains undecided. The champion appears only after the organizer crowns the winner. Use **Anzeige** to hide the window or **Stream** to return.
 4. **Auto** switches periodic and ad-break reminders on or off. It leaves the OBS input, manual reminders and round announcements alone. **Erinnern** requests one reminder during open voting even with Auto off. Keep the input visible on Program. A poll, a wheel, an existing notice, an ad or the ten seconds after an ad can suppress it. No missed notice is queued.
+
+When returning to Turnier, wait for the public snapshot before selecting. A hidden round or edition change opens on the first contested title of the current round. The same round keeps its selection and any anonymous hold, including after a bulk reveal. Reselect with **Intro** or **Duell** to authorize a live command.
 
 On Ansicht the marked **Schnell**, **Normal** or **Dramatik** key reflects the overlay selection, including changes in OBS Interact. Reloading the tournament source restores Normal. Auto defaults to on and persists in the reminder browser's local storage when available. Check for an alert before relying on any displayed state.
 
