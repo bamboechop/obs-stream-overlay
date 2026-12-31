@@ -11,16 +11,39 @@ import { useTournamentObs } from '@/composables/tournament-obs.composable';
 import { frameAt, liveAction, sequence } from './reveal';
 import { createSoundtrack } from './sound';
 
+// Hide the outgoing board before the source goes idle. On return, don't expose
+// cached results or accept selections until the public reader responds.
+export function useSceneReady(
+  tournament: ReturnType<typeof provideTournament>,
+  visible: Readonly<Ref<boolean>>,
+  sourceActive: Readonly<Ref<boolean | undefined>>,
+) {
+  const visibility = useDocumentVisibility();
+  const shown = computed(() => sourceActive.value !== false && visible.value && visibility.value === 'visible');
+  const ready = ref(shown.value);
+  watch([sourceActive, visible, visibility], () => {
+    ready.value = false;
+    if (shown.value) {
+      void tournament.resync();
+    }
+  }, { flush: 'sync' });
+  watch(tournament.updates, () => {
+    ready.value = shown.value;
+  }, { flush: 'sync' });
+  return ready;
+}
+
 export function usePresentation(
   tournament: ReturnType<typeof provideTournament>,
   navigation: ReturnType<typeof useNavigation>,
-  visible: Readonly<Ref<boolean>>,
+  shown: Readonly<Ref<boolean>>,
   sourceActive: Readonly<Ref<boolean | undefined>>,
 ) {
   const { snapshot } = tournament;
   const { selected, view } = navigation;
   const opening = ref(false);
-  const intro = ref(false);
+  const hold = ref<'unpublished' | 'intro'>();
+  const anonymous = computed(() => !!hold.value);
   const recap = ref(false);
   const frame = shallowRef<RevealFrame>();
   let pace: Pace = 'normal';
@@ -28,8 +51,6 @@ export function usePresentation(
     present: control,
     pace: () => pace,
   });
-  const visibility = useDocumentVisibility();
-  const shown = computed(() => sourceActive.value !== false && visible.value && visibility.value === 'visible');
   let sound: ReturnType<typeof createSoundtrack> | undefined;
   let running: Sequence | undefined;
   let raf = 0;
@@ -57,7 +78,7 @@ export function usePresentation(
   }
   function reset() {
     cancelPlayback();
-    intro.value = false;
+    hold.value = undefined;
     recap.value = false;
   }
   function tick() {
@@ -133,6 +154,11 @@ export function usePresentation(
   watch([view, matchup], () => {
     holdId = undefined;
     reset();
+    // Duell can show an unpublished pair silently. A later bulk read must
+    // not opt that pair into the result or consume its first Intro cue.
+    if (view.value === 'match' && !snapshot.value?.results.some(item => item.matchId === selected.value?.id)) {
+      hold.value = 'unpublished';
+    }
   }, { flush: 'sync' });
   watch([shown, onAir], interrupt, { flush: 'sync' });
   watch(snapshot, (state) => {
@@ -234,7 +260,7 @@ export function usePresentation(
       }
       // Recovery keeps an introduction anonymous. Duell explicitly opts in
       // to the saved score without starting a replay or its soundtrack.
-      if (intro.value && state.results.some(item => item.matchId === match.id)) {
+      if (anonymous.value && state.results.some(item => item.matchId === match.id)) {
         reset();
       }
     }
@@ -258,10 +284,10 @@ export function usePresentation(
     }
     holdId = undefined;
     navigation.show('match');
-    if (!intro.value) {
+    if (hold.value !== 'intro') {
       reset();
       opening.value = true;
-      intro.value = true;
+      hold.value = 'intro';
       if (onAir.value) {
         sound?.play('opening', performance.now());
       }
@@ -291,5 +317,11 @@ export function usePresentation(
       navigation.key(event);
     }
   }
-  return { key, frame, opening, intro, recap };
+  return {
+    key,
+    frame,
+    opening,
+    anonymous,
+    recap,
+  };
 }

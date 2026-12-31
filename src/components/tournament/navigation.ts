@@ -7,7 +7,7 @@ import { adjacent, camera, height, pairings, roundLayout, treeLayout, width } fr
 // A title is a selected contest, but never a presented match or a live target.
 type NavigationView = View | 'title';
 
-export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
+export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: Readonly<Ref<boolean>> = ref(true)) {
   const view = ref<NavigationView>('tree');
   const selectedId = ref('');
   const selected = computed(() => snapshot.value?.matches.find(match => match.id === selectedId.value));
@@ -84,16 +84,24 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
   // successful read confirms a new edition, removal or change of round.
   let edition: number | undefined;
   let current: number | undefined;
-  watch(snapshot, (state) => {
+  let hiddenDuringOutage = false;
+  watch([snapshot, ready], ([state, shown]) => {
     if (!state) {
+      hiddenDuringOutage ||= !shown;
       return;
     }
-    if (state.year !== edition || !selected.value || (current !== state.currentRound && view.value === 'tree')) {
-      show('tree', pairings(state, state.currentRound)[0]);
+    const returning = !shown || hiddenDuringOutage;
+    hiddenDuringOutage = false;
+    const changedRound = current !== state.currentRound;
+    const changedDraw = state.year !== edition || !selected.value;
+    if (changedDraw || (changedRound && (returning || view.value === 'tree'))) {
+      // A fresh page with saved results also needs a deliberate board command.
+      const neutral = returning || (edition === undefined && state.results.length > 0);
+      show(neutral ? 'title' : 'tree', pairings(state, state.currentRound)[0]);
     }
     edition = state.year;
     current = state.currentRound;
-  }, { immediate: true });
+  }, { immediate: true, flush: 'sync' });
 
   function zoom(factor: number, x = 0, y = 0) {
     if (view.value === 'match' || view.value === 'title') {

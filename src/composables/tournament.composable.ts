@@ -10,11 +10,15 @@ export function provideTournament() {
   const { on } = useEventStreamComposable({ retryIndefinitely: true });
   const snapshot = shallowRef<TournamentSnapshot | null>(null);
   const available = ref(false);
+  // Identical reads reuse the snapshot. Count delivered responses so a returning
+  // scene can wait through superseded requests without guessing from revisions.
+  const updates = ref(0);
   const listeners = new Set<(event: TournamentEvent, state: TournamentSnapshot) => void>();
   const base = import.meta.env.VITE_DIE_TOASTEREI_BASE_URL;
   const sync = createTournamentSync(base, (update) => {
     snapshot.value = update.snapshot;
     available.value = update.available;
+    updates.value++;
     if (update.transition && update.snapshot && !document.hidden) {
       for (const listener of listeners) {
         listener(update.transition, update.snapshot);
@@ -47,6 +51,7 @@ export function provideTournament() {
   const tournament = {
     snapshot: readonly(snapshot),
     available: readonly(available),
+    updates: readonly(updates),
     resync: sync.resync,
     onTransition(callback: (event: TournamentEvent, state: TournamentSnapshot) => void) {
       listeners.add(callback);
