@@ -587,6 +587,59 @@ for (const key of ['o', 'j']) {
   });
 }
 
+for (const action of ['reveal', 'reveal-all']) {
+  for (const interrupted of [false, true]) {
+    it(`protects the default tree after hidden ${action} with ${interrupted ? 'interrupted' : 'normal'} delivery`, async (t) => {
+      const { open, revealed } = fixtures;
+      const closed = { ...open, revision: 2, phase: 'closed' };
+      const { nav, events, shown, snapshot, ready, tournament, deliver, plays } = await mountPresentation(t, closed);
+      const result = action === 'reveal-all'
+        ? revealed.results[0] // A bulk decision can settle 0–0 in one revision.
+        : {
+            ...revealed.results[0],
+            decision: 'votes',
+            first: { votes: 1, percentage: 100 },
+            second: { votes: 0, percentage: 0 },
+          };
+      const published = {
+        ...revealed,
+        revision: 3,
+        results: [result],
+      };
+      assert.equal(nav.view.value, 'tree');
+      shown.value = false;
+      if (interrupted) {
+        events['eventstream.disconnected']();
+        // The first indication of publication is the read on scene return.
+        tournament.resync = async () => {
+          snapshot.value = published;
+          tournament.updates.value++;
+        };
+      } else {
+        snapshot.value = published;
+        tournament.updates.value++;
+        deliver({
+          action,
+          year: published.year,
+          round: published.currentRound,
+          revision: published.revision,
+          sentAt: Date.now(),
+          ...(action === 'reveal'
+            ? { matchId: result.matchId }
+            : {}),
+        }, published);
+      }
+      assert.equal(ready.value, false);
+      shown.value = true;
+      assert.equal(ready.value, true);
+      assert.equal(nav.view.value, 'title');
+      assert.equal(nav.selected.value.id, result.matchId);
+      assert.equal(events.controls.present('inspect').accepted, false);
+      assert.deepEqual(plays, []);
+    });
+  }
+}
+
 it('waits for a delivered snapshot on scene entry, even across a failed or superseded read', async (t) => {
   const { open } = fixtures;
   const semi = { ...open.matches[0], id: 'semi', side: 'left' };

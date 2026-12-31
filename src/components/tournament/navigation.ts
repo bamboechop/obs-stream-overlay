@@ -5,10 +5,19 @@ import { computed, ref, watch } from 'vue';
 import { adjacent, camera, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
 
 // A title is a selected contest, but never a presented match or a live target.
-type NavigationView = View | 'title';
+type NavigationMode = View | 'title' | 'auto-tree';
+
+function hasNewResult(before: Snapshot, after: Snapshot) {
+  const decisions = new Map(before.results.map(result => [result.matchId, result.decision]));
+  return after.results.some(result => decisions.get(result.matchId) !== result.decision);
+}
 
 export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: Readonly<Ref<boolean>> = ref(true)) {
-  const view = ref<NavigationView>('tree');
+  // Baum is a deliberate choice even when the default tree is already visible.
+  const mode = ref<NavigationMode>('auto-tree');
+  const view = computed(() => mode.value === 'auto-tree'
+    ? 'tree'
+    : mode.value);
   const selectedId = ref('');
   const selected = computed(() => snapshot.value?.matches.find(match => match.id === selectedId.value));
   const round = computed(() => selected.value?.round ?? snapshot.value?.currentRound ?? 1);
@@ -29,7 +38,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
   const position = ref(camera(0, 0, 1));
   const dragging = ref(false);
 
-  function show(next: NavigationView, target = selected.value) {
+  function show(next: NavigationMode, target = selected.value) {
     if (!snapshot.value || !target) {
       return;
     }
@@ -38,7 +47,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
       target = visible.find(match => !match.bye) ?? visible[0] ?? target;
     }
     selectedId.value = target.id;
-    view.value = next;
+    mode.value = next;
     const box = boxes.value.find(item => item.match.id === target.id);
     // Leave room for the trophy above the final.
     const maxZoom = target.side === 'final'
@@ -82,8 +91,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
 
   // An outage clears the public snapshot. Keep the host's selection until a
   // successful read confirms a new edition, removal or change of round.
-  let edition: number | undefined;
-  let current: number | undefined;
+  let previous: Snapshot | undefined;
   let hiddenDuringOutage = false;
   watch([snapshot, ready], ([state, shown]) => {
     if (!state) {
@@ -92,15 +100,18 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
     }
     const returning = !shown || hiddenDuringOutage;
     hiddenDuringOutage = false;
-    const changedRound = current !== state.currentRound;
-    const changedDraw = state.year !== edition || !selected.value;
+    const changedRound = previous?.currentRound !== state.currentRound;
+    const changedDraw = state.year !== previous?.year || !selected.value;
     if (changedDraw || (changedRound && (returning || view.value === 'tree'))) {
       // A fresh page with saved results also needs a deliberate board command.
-      const neutral = returning || (edition === undefined && state.results.length > 0);
-      show(neutral ? 'title' : 'tree', pairings(state, state.currentRound)[0]);
+      const neutral = returning || (!previous && state.results.length > 0);
+      const tree = changedDraw ? 'auto-tree' : mode.value;
+      show(neutral ? 'title' : tree, pairings(state, state.currentRound)[0]);
+    } else if (returning && mode.value === 'auto-tree' && previous && hasNewResult(previous, state)) {
+      // The first evidence of publication may be the return read after a lost event.
+      show('title');
     }
-    edition = state.year;
-    current = state.currentRound;
+    previous = state;
   }, { immediate: true, flush: 'sync' });
 
   function zoom(factor: number, x = 0, y = 0) {
