@@ -5,6 +5,7 @@ export type Snapshot = DeepReadonly<TournamentSnapshot>;
 export type View = 'tree' | 'left' | 'right' | 'round' | 'focus' | 'match';
 export const width = 1840;
 export const height = 1060;
+const maxZoom = 6;
 
 // Reuse the board for camera movement only. A different layout must not
 // interpolate the same cards between unrelated positions.
@@ -80,7 +81,8 @@ export function treeLayout(state: Snapshot, half?: 'left' | 'right'): Box[] {
       match,
       x: (center + direction * (last - round) + 0.5) * step,
       y: (position % rows + 0.5) * height / rows,
-      w: Math.min(step * 0.78, 450),
+      // Crowded opening rows limit portrait size even on a wider half board.
+      w: Math.min(step * 0.78, h * 2.3, 450),
       h,
     };
   });
@@ -121,7 +123,7 @@ export function roundLayout(state: Snapshot, round: number): Box[] {
 }
 
 export function camera(x: number, y: number, scale: number) {
-  const zoom = Math.min(6, Math.max(1, scale));
+  const zoom = Math.min(maxZoom, Math.max(1, scale));
   function constrain(center: number, extent: number) {
     const margin = extent / (2 * zoom);
     return Math.max(margin, Math.min(extent - margin, center));
@@ -131,4 +133,40 @@ export function camera(x: number, y: number, scale: number) {
     y: constrain(y, height),
     zoom,
   };
+}
+
+// Trophy, label and gap above the final card in board coordinates.
+const trophyHeight = 50 + 4 + 36 + 20;
+
+export function framePair(box: Box, scale: number, final?: Box) {
+  // Keep the lime outline inside the viewport, including on the round grid.
+  const padding = 8;
+  const isFinal = box.match.side === 'final';
+  const cardWidth = box.w + 2 * padding;
+  const cardHeight = box.h + 2 * padding;
+  const fitHeight = isFinal
+    ? cardHeight + trophyHeight
+    : cardHeight;
+  const zoom = Math.min(scale, width / cardWidth, height / fitHeight, maxZoom);
+
+  // Semifinals and the final share one row and card size. Shift only as
+  // far as needed to include the final when both cards and the cup fit.
+  const dx = final?.match.side === 'final' && final.match.round === box.match.round + 1
+    ? final.x - box.x
+    : 0;
+  const fitsBoth = dx !== 0 && Math.abs(dx) + cardWidth <= width / zoom && cardHeight + trophyHeight <= height / zoom;
+  if (isFinal || fitsBoth) {
+    const shift = Math.max(0, Math.abs(dx) + cardWidth / 2 - width / (2 * zoom));
+    const lift = Math.max(0, cardHeight / 2 + trophyHeight - height / (2 * zoom));
+    return camera(box.x + Math.sign(dx) * shift, box.y - lift, zoom);
+  }
+  return camera(box.x, box.y, zoom);
+}
+
+export function trophyFits(box: Box, position: ReturnType<typeof camera>) {
+  const { x, y, zoom } = position;
+  const top = box.y - box.h / 2 - trophyHeight;
+  return Math.abs(x - box.x) + box.w / 2 <= width / (2 * zoom)
+    && top >= y - height / (2 * zoom)
+    && box.y + box.h / 2 <= y + height / (2 * zoom);
 }
