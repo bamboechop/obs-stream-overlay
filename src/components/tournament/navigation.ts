@@ -2,7 +2,7 @@ import type { Ref } from 'vue';
 import type { Snapshot, View } from './bracket.ts';
 import type { TournamentMatch } from '@/services/tournament.service';
 import { computed, ref, watch } from 'vue';
-import { adjacent, camera, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
+import { adjacent, camera, framePair, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
 
 // A title is a selected contest, but never a presented match or a live target.
 type NavigationMode = View | 'title' | 'auto-tree';
@@ -36,6 +36,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
     return treeLayout(state, half);
   });
   const position = ref(camera(0, 0, 1));
+  const selectedBox = computed(() => boxes.value.find(box => box.match.id === selectedId.value));
   const dragging = ref(false);
 
   function show(next: NavigationMode, target = selected.value) {
@@ -48,13 +49,12 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
     }
     selectedId.value = target.id;
     mode.value = next;
-    const box = boxes.value.find(item => item.match.id === target.id);
-    // Leave room for the trophy above the final.
+    const box = selectedBox.value;
     const maxZoom = target.side === 'final'
       ? 2.8
       : 4;
     position.value = next === 'focus' && box
-      ? camera(box.x, box.y, Math.min(maxZoom, width / (box.w * 3)))
+      ? framePair(box, Math.min(maxZoom, width / (box.w * 3)), boxes.value.at(-1))
       : camera(0, 0, 1);
   }
 
@@ -114,23 +114,20 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
     previous = state;
   }, { immediate: true, flush: 'sync' });
 
-  function zoom(factor: number, x = 0, y = 0) {
+  function wheel(event: WheelEvent) {
     if (view.value === 'match' || view.value === 'title') {
       return;
     }
-    const before = position.value;
-    const after = camera(before.x, before.y, before.zoom * factor);
-    const shift = 1 / before.zoom - 1 / after.zoom;
-    position.value = camera(before.x + x * shift, before.y + y * shift, after.zoom);
-  }
-
-  function wheel(event: WheelEvent) {
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width - 0.5) * width;
     const y = ((event.clientY - rect.top) / rect.height - 0.5) * height;
-    zoom(event.deltaY < 0
+    const before = position.value;
+    const factor = event.deltaY < 0
       ? 1.2
-      : 1 / 1.2, x, y);
+      : 1 / 1.2;
+    const after = camera(before.x, before.y, before.zoom * factor);
+    const shift = 1 / before.zoom - 1 / after.zoom;
+    position.value = camera(before.x + x * shift, before.y + y * shift, after.zoom);
   }
 
   let start: { x: number; y: number; scale: number; origin: typeof position.value } | undefined;
@@ -191,11 +188,20 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>, ready: R
         break;
       case 'zoom-in':
       case 'zoom-out': {
+        if (view.value === 'match' || view.value === 'title' || !selectedBox.value) {
+          return false;
+        }
         const before = position.value.zoom;
-        zoom(command === 'zoom-in'
+        const factor = command === 'zoom-in'
           ? 1.25
-          : 0.8);
-        return before !== position.value.zoom;
+          : 0.8;
+        const after = framePair(selectedBox.value, before * factor, boxes.value.at(-1));
+        // A manual wheel zoom can already be closer than the button limit.
+        if (after.zoom === before || (factor > 1 && after.zoom < before)) {
+          return false;
+        }
+        position.value = after;
+        return true;
       }
       default: return false;
     }

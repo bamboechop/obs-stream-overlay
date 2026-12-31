@@ -6,7 +6,7 @@
     <div
       :key="layoutKey(view, selected.round)"
       class="board"
-      :style="{ transform: `translate(${width / 2}px, ${height / 2}px) scale(${position.zoom}) translate(${-position.x}px, ${-position.y}px)` }">
+      :style="{ transform }">
       <svg
         v-if="view !== 'round'"
         aria-hidden="true"
@@ -35,7 +35,7 @@
         :aria-label="matchName(box.match, last) + (box.match.bye ? ' – Freilos' : '')"
         class="pair"
         :class="{
-          selected: selected.id === box.match.id && (view === 'focus' || view === 'round'),
+          selected: selected.id === box.match.id,
           current: box.match.round === state.currentRound && !box.match.bye,
           detailed: view === 'round',
         }"
@@ -50,7 +50,7 @@
         type="button"
         @click="$emit('choose', box.match)">
         <span
-          v-if="box.match.side === 'final'"
+          v-if="box.match.side === 'final' && trophyFits(box, position)"
           class="final">
           <Trophy :size="50" />
           Finale
@@ -95,7 +95,7 @@ import type { Box, Snapshot, View } from './bracket';
 import type { TournamentMatch, TournamentResult } from '@/services/tournament.service';
 import { CircleHelp, Coins, SkipForward, Trophy } from '@lucide/vue';
 import { computed } from 'vue';
-import { height, layoutKey, matchName, paths, width } from './bracket';
+import { height, layoutKey, matchName, paths, trophyFits, width } from './bracket';
 import Portrait from './Portrait.vue';
 
 const { boxes, view, results, position, dragging, selected, state, last } = defineProps<{
@@ -111,6 +111,12 @@ const { boxes, view, results, position, dragging, selected, state, last } = defi
 defineEmits<{ choose: [match: TournamentMatch] }>();
 const sides = ['first', 'second'] as const;
 const lines = computed(() => paths(boxes, results).sort((a, b) => Number(a.known) - Number(b.known)));
+
+// Interpolate screen offsets so an edge pair stays in frame throughout the zoom.
+const transform = computed(() => {
+  const { x, y, zoom } = position;
+  return `translate(${width / 2 - x * zoom}px, ${height / 2 - y * zoom}px) scale(${zoom})`;
+});
 
 function isWinner(match: TournamentMatch, side: typeof sides[number]) {
   const id = match[side].entryId;

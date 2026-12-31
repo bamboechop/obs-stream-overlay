@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 // eslint-disable-next-line test/no-import-node-test -- Uses the built-in Node runner.
 import { it } from 'node:test';
 import { nextTick, shallowRef } from 'vue';
-import { adjacent, camera, height, layoutKey, matchName, pairings, paths, roundLayout, treeLayout, width } from '../../src/components/tournament/bracket.ts';
+import { adjacent, camera, height, layoutKey, matchName, pairings, paths, roundLayout, treeLayout, trophyFits, width } from '../../src/components/tournament/bracket.ts';
 import { useNavigation } from '../../src/components/tournament/navigation.ts';
 import fixtures from './fixtures.json' with { type: 'json' };
 
@@ -92,6 +92,104 @@ it('distinguishes known bye paths from unseen decisions in a crowded preliminary
   assert.equal(pairings(state, 1).length, 20);
   assert.equal(matchName(state.matches.at(-2), 6), 'Halbfinale B');
   assert.equal(matchName(state.matches.at(-1), 6), 'Finale');
+});
+
+it('keeps opening portraits and pair proportions consistent across the tree and halves', () => {
+  const state = draw(52);
+  const tree = treeLayout(state);
+  for (const side of ['left', 'right']) {
+    const half = treeLayout(state, side);
+    const [opening, following] = [1, 2].map(round => half.find(box => box.match.round === round));
+    const full = tree.find(box => box.match === opening.match);
+    assert.equal(opening.h, full.h);
+    assert.equal(opening.w, full.w);
+    assert.ok(opening.w <= opening.h * 2.4);
+    assert.ok(Math.abs(opening.x - following.x) > following.w);
+    const edge = paths(half, new Map()).find(path => path.id === opening.match.id);
+    const mid = (opening.x + following.x) / 2;
+    assert.equal(edge.d, `M${opening.x} ${opening.y} H${mid} V${following.y} H${following.x}`);
+  }
+});
+
+function checkSelection(nav) {
+  const box = nav.boxes.value.find(box => box.match === nav.selected.value);
+  const { x, y, zoom } = nav.position.value;
+  const top = box.match.side === 'final'
+    ? 110
+    : 0;
+  assert.ok(Math.abs(x - box.x) + box.w / 2 + 3 <= width / (2 * zoom), box.match.id);
+  assert.ok(y - box.y + box.h / 2 + top + 3 <= height / (2 * zoom), box.match.id);
+  assert.ok(box.y - y + box.h / 2 + 3 <= height / (2 * zoom), box.match.id);
+  if (box.match.side === 'final') {
+    assert.ok(trophyFits(box, nav.position.value));
+  }
+}
+
+it('frames the trophy beside both semifinals, hides it at tight zoom and restores it on Finale', () => {
+  for (const size of [8, 52]) {
+    const state = draw(size);
+    const nav = useNavigation(shallowRef(state));
+    const final = nav.boxes.value.at(-1);
+    for (const match of pairings(state, final.match.round - 1)) {
+      nav.choose(match);
+      assert.equal(trophyFits(final, nav.position.value), true);
+      for (let step = 0; step < 5; step++) {
+        nav.navigate('zoom-in');
+      }
+      assert.equal(trophyFits(final, nav.position.value), false);
+      nav.navigate('final');
+      assert.equal(trophyFits(final, nav.position.value), true);
+    }
+  }
+});
+
+it('keeps the outline and final trophy in frame through Deck zoom in both directions', () => {
+  for (const size of [8, 52]) {
+    const state = draw(size);
+    const nav = useNavigation(shallowRef(state));
+    for (const match of state.matches) {
+      for (const view of [
+        'tree',
+        'focus',
+        'round',
+        'left',
+        'right',
+      ]) {
+        nav.show(view, match);
+        checkSelection(nav);
+        for (const command of ['zoom-in', 'zoom-out']) {
+          for (let step = 0; step < 10 && nav.navigate(command); step++) {
+            checkSelection(nav);
+          }
+          assert.equal(nav.navigate(command), false);
+        }
+        assert.equal(nav.position.value.zoom, 1);
+      }
+    }
+  }
+});
+
+it('anchors button zoom to an edge pair, keeps wheel zoom under the pointer and resets with Fokus', () => {
+  const nav = useNavigation(shallowRef(draw(52)));
+  nav.navigate('focus');
+  const start = nav.position.value;
+  assert.equal(start.zoom, 4);
+  nav.navigate('zoom-in');
+  assert.equal(nav.position.value.zoom, 5);
+  checkSelection(nav);
+  nav.wheel({
+    currentTarget: {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
+    },
+    clientX: width * 0.75,
+    clientY: height / 2,
+    deltaY: -1,
+  });
+  const { x, zoom } = nav.position.value;
+  assert.equal(zoom, 6);
+  assert.ok(Math.abs(x + width / (4 * zoom) - width * 0.75 / 5) < 0.001);
+  nav.navigate('focus');
+  assert.deepEqual(nav.position.value, start);
 });
 
 it('colours a published path before Advance, without filling a future slot', () => {

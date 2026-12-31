@@ -17,6 +17,14 @@ The `/tournament` browser source presents the public draw. It needs neither an A
 
 Use the canvas row even when OBS rescales the output. For a native 1080p canvas, scale references to the 1440p webcam and bottom bar to 75%. The window fits its browser viewport uniformly.
 
+### Source size comparison · BMB-419
+
+Keep **1920×1260** for the main scene on the 2560×1440 canvas. Fullscreen enlarges the same window by 14.3% to about 2194×1440, with 183 transparent pixels on each side. It occupies the webcam and chat areas without showing additional rounds. Use Aktuell for larger opening portraits and Fokus for a single pairing. Fullscreen is an option for a separate camera-free and chat-free shot.
+
+Compare [52 entries with 12 byes](evidence/BMB-419-52.webp) and [eight entries](evidence/BMB-419-8.webp). Both columns use the same scale. The gray gutters show transparent source space. The [before and after](evidence/BMB-419-changes.webp) compares the 1920×1260 build at `96a67c7` with BMB-419.
+
+These are offline Chromium captures using synthetic results and local emotes. To repeat the framing checks with a fixture, use T, L, R, A, Z and + on the opening round. Then open a final-round fixture, press A, ↑ and Z for Halbfinale A, → for B and F for Finale. Check the lime outline, the gold portrait corners and the entire trophy. Actual OBS composition and physical controls still need a rehearsal.
+
 ## Presenter controls
 
 | Input | Effect |
@@ -33,7 +41,8 @@ Use the canvas row even when OBS rescales the output. For a native 1080p canvas,
 | J | Show both journeys for the selected final, including byes and previous results. Use F then J, then Enter |
 | 1 / 2 / 3 | Select quick, normal (default) or dramatic pacing before playback. The choice lasts until changed or reloaded |
 | P | Play the selected published score and any stored decision. Ignore repeated presses while playing |
-| Wheel or + / − | Zoom at the pointer or center, up to 6× |
+| + / − or Deck zoom | Zoom on the outlined selection up to 6×, stopping sooner to fit large cards and the final trophy |
+| Wheel | Zoom at the pointer up to 6×. Z or Fokus restores the selected pair |
 | Drag when zoomed | Pan within the board |
 
 The full tree is for orientation. Use A for larger portraits in a crowded preliminary, then focus or open a pairing. Gold paths mark published winners and byes. The destination stays pending until advancement. A question mark means an unresolved slot. The round grid uses published vote counts. The discussion view shows both percentages when defined, the saved outcome and only that match's eligible credits. A 0–0 has no percentage. **Münze werfen** is a waiting state.
