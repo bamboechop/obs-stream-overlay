@@ -2,7 +2,8 @@
   <aside
     v-if="notice"
     :key="notice.kind"
-    class="voting-notice">
+    class="voting-notice"
+    :class="{ leaving: notice.leaving }">
     <h1>Toasty des Jahres {{ notice.year }}</h1>
     <p>{{ notice.round }}</p>
     <template v-if="notice.slide">
@@ -44,8 +45,10 @@
 import { Trophy } from '@lucide/vue';
 import { useVotingReminder } from '@/composables/voting-reminder.composable';
 import { tournamentImageUrl } from '@/services/tournament.service';
+import { panelMotionMs } from '@/services/voting-reminder.service';
 
 const notice = useVotingReminder();
+const motion = `${panelMotionMs}ms`;
 function image(year: number, entry: string) {
   return tournamentImageUrl(import.meta.env.VITE_DIE_TOASTEREI_BASE_URL, year, entry);
 }
@@ -62,8 +65,19 @@ function image(year: number, entry: string) {
   font-size: 1.65vw;
   line-height: 1.3;
   background: linear-gradient(90deg, #222 0%, #222e 83%, #2220);
-  border-bottom: 1px solid #fffc;
-  animation: enter 500ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition-property: transform, opacity;
+  transition-duration: v-bind(motion);
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+@starting-style {
+  .voting-notice {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+.voting-notice.leaving {
+  transform: translateX(-100%);
+  opacity: 0;
 }
 h1, h2, strong {
   font-size: 2.1vw;
@@ -117,11 +131,5 @@ img {
 .rotate-leave-to {
   transform: translateY(-100%);
   opacity: 0;
-}
-@keyframes enter {
-  from {
-    transform: translateX(-100%);
-    opacity: 0;
-  }
 }
 </style>

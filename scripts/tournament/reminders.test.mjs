@@ -48,7 +48,7 @@ function setup(t, random = 0) {
     reminders,
     tick: ms => t.mock.timers.tick(ms),
     current: () => frames.at(-1),
-    slides: () => frames.flatMap(frame => frame?.slide
+    slides: () => frames.flatMap(frame => frame?.slide && !frame.leaving
       ? [frame.slide.id]
       : []),
     cues: () => sounds.length,
@@ -241,6 +241,89 @@ it('alternates the real final with the prize, even for a two-entry field', (t) =
   assert.equal(cues(), 1);
 });
 
+it('counts back from the public final for both small and preliminary draws', (t) => {
+  const { reminders, current } = setup(t);
+  const stages = [
+    'Vorrunde',
+    'Sechzehntelfinale',
+    'Achtelfinale',
+    'Viertelfinale',
+    'Halbfinale',
+    'Finale',
+  ];
+  for (const size of [8, 52]) {
+    const rounds = Math.ceil(Math.log2(size));
+    const names = stages.slice(-rounds);
+    const matches = names.flatMap((_, i) => Array.from({ length: 2 ** (rounds - i - 1) }, (_, position) => ({
+      ...match,
+      id: `${i}-${position}`,
+      round: i + 1,
+      position,
+      bye: i === 0 && position < 2 ** rounds - size,
+      side: i + 1 === rounds
+        ? 'final'
+        : 'left',
+    })));
+    for (const [i, name] of names.entries()) {
+      reminders.update({ ...open, currentRound: i + 1, matches });
+      assert.equal(reminders.remind(), true);
+      assert.equal(current().round, name);
+    }
+  }
+});
+
+it('slides out only at normal expiry, keeping the final pairing and original deadline', (t) => {
+  const { reminders, current, tick, sounds } = setup(t);
+  reminders.update(open);
+  reminders.announce('open');
+  tick(7500);
+  assert.equal(current().leaving, true);
+  tick(500);
+  assert.equal(current(), null);
+  reminders.remind();
+  tick(19_499);
+  const last = current();
+  assert.equal(last.slide.id, '3');
+  tick(1);
+  assert.deepEqual(current(), { ...last, leaving: true });
+  assert.equal(reminders.remind(), false);
+  tick(500);
+  assert.equal(current(), null);
+  reminders.remind();
+  assert.equal(current().slide.id, '4');
+  reminders.update({ ...open, phase: 'closed' });
+  assert.equal(current(), null);
+  reminders.announce('close');
+  tick(7500);
+  assert.equal(current().leaving, true);
+  reminders.blockUntil(Date.now() + 2500);
+  assert.equal(current(), null);
+  assert.deepEqual(sounds, ['voting', 'voting', 'closing']);
+});
+
+it('reverses an exit for an ad takeover and cancels both timers on suppression', (t) => {
+  const { reminders, current, tick, sounds } = setup(t);
+  reminders.update(open);
+  reminders.remind();
+  tick(19_750);
+  const slide = current().slide;
+  assert.equal(current().leaving, true);
+  reminders.ad(Date.now(), 30);
+  assert.equal(current().slide, slide);
+  assert.ok(!current().leaving);
+  tick(250);
+  assert.equal(current().slide.id, '4');
+  tick(39_250);
+  assert.equal(current().leaving, true);
+  reminders.update(null);
+  assert.equal(current(), null);
+  reminders.update({ ...open, phase: 'closed' });
+  reminders.announce('close');
+  tick(500);
+  assert.equal(current().kind, 'close');
+  assert.deepEqual(sounds, ['voting', 'closing']);
+});
+
 it('preserves the next pairing across a silent recovery and resets for the next round', (t) => {
   const { reminders, current, tick, slides, cues } = setup(t);
   reminders.update(open);
@@ -368,6 +451,24 @@ it('drops hidden, busy and offline prompts and stops the timer and cue on closur
   tick(2_000_000);
   assert.equal(reminders.remind(), false);
   assert.equal(cues(), 2);
+});
+
+it('drops blocked ad and closing cues even after the obstruction clears', (t) => {
+  const { reminders, current, tick, sounds } = setup(t);
+  reminders.update(open);
+  reminders.blockUntil(Date.now() + 2500);
+  const start = Date.now();
+  reminders.ad(start, 30);
+  tick(2500);
+  reminders.ad(start, 30);
+  assert.equal(current(), null);
+  assert.equal(reminders.remind(), false);
+  reminders.blockUntil(Date.now() + 2500);
+  reminders.update({ ...open, phase: 'closed' });
+  reminders.announce('close');
+  tick(2500);
+  assert.equal(current(), null);
+  assert.deepEqual(sounds, []);
 });
 
 it('only announces confirmed adjacent live events, discarding duplicates and reconnects', async (t) => {
