@@ -12,16 +12,23 @@ export function useVotingReminder() {
   const tournament = provideTournament();
   const { on } = useEventStreamComposable();
   const notice = shallowRef<VotingNotice | null>(null);
-  const cue = new Audio('/audio/tournament/voting.mp3');
-  cue.volume = 0.6;
-  const reminders = createVotingReminders((frame, audible) => {
+  const cues = {
+    voting: new Audio('/audio/tournament/voting.mp3'),
+    closing: new Audio('/audio/tournament/closing.mp3'),
+  };
+  let playing: HTMLAudioElement | undefined;
+  const reminders = createVotingReminders((frame, cue) => {
     notice.value = frame;
-    cue.pause();
-    if (audible) {
-      cue.currentTime = 0;
-      void cue.play().catch((error) => {
+    if (!frame) {
+      playing?.pause();
+      playing = undefined;
+    } else if (cue) {
+      playing = cues[cue];
+      playing.volume = 0.6;
+      playing.currentTime = 0;
+      void playing.play().catch((error) => {
         if (error.name !== 'AbortError') {
-          console.warn('Voting sound unavailable', error);
+          console.warn('Voting sound unavailable', cue, error);
         }
       });
     }

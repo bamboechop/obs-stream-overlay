@@ -1,26 +1,19 @@
 import type { TournamentSnapshot } from './tournament.service';
+import { roundName } from '../components/tournament/bracket.ts';
 
 type Snapshot = Pick<TournamentSnapshot, 'year' | 'currentRound' | 'phase'> & {
   matches: readonly TournamentSnapshot['matches'][number][];
 };
 
 type Slide = { id: string; first: string; second: string } | { id: 'prize' };
+type Cue = 'voting' | 'closing';
 
 export interface VotingNotice {
   year: number;
   round: string;
   kind: 'open' | 'close' | 'reminder';
   slide?: Slide;
-}
-
-function roundName(state: Snapshot) {
-  const remaining = Math.max(...state.matches.map(match => match.round)) - state.currentRound;
-  return [
-    'Finale',
-    'Halbfinale',
-    'Viertelfinale',
-    'Achtelfinale',
-  ][remaining] ?? `Runde ${state.currentRound}`;
+  leaving?: boolean;
 }
 
 function slidesFor(state: Snapshot) {
@@ -39,8 +32,14 @@ function slidesFor(state: Snapshot) {
   return slides;
 }
 
+export const panelMotionMs = 500;
 const ordinaryDuration = 20_000;
 const rotationInterval = 5000;
+const entryCues: Record<VotingNotice['kind'], Cue | undefined> = {
+  open: undefined,
+  close: 'closing',
+  reminder: 'voting',
+};
 const automaticKey = 'tournament-reminder:automatic';
 
 function savedAutomatic() {
@@ -64,7 +63,7 @@ function savedCursor(key: string) {
 }
 
 export function createVotingReminders(
-  render: (notice: VotingNotice | null, audible: boolean) => void,
+  render: (notice: VotingNotice | null, cue?: Cue) => void,
   random = Math.random,
 ) {
   let state: Snapshot | null = null;
@@ -77,6 +76,7 @@ export function createVotingReminders(
   let blockedUntil = 0;
   let adUntil = 0;
   let periodic: ReturnType<typeof setTimeout> | undefined;
+  let exit: ReturnType<typeof setTimeout> | undefined;
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let rotation: ReturnType<typeof setInterval> | undefined;
 
@@ -94,16 +94,35 @@ export function createVotingReminders(
   }
 
   function dismiss() {
+    clearTimeout(exit);
     clearTimeout(expiry);
     clearInterval(rotation);
     active = null;
     automaticNotice = false;
-    render(null, false);
+    render(null);
   }
 
   function finish() {
     dismiss();
     schedule();
+  }
+
+  // Only natural expiry slides out. Suppression and new snapshots always
+  // remove the whole panel immediately, even during the last half-second.
+  function setDuration(duration: number) {
+    clearTimeout(exit);
+    clearTimeout(expiry);
+    if (active?.leaving) {
+      active = { ...active, leaving: false };
+      render(active);
+    }
+    exit = setTimeout(() => {
+      if (active) {
+        active = { ...active, leaving: true };
+        render(active);
+      }
+    }, duration - panelMotionMs);
+    expiry = setTimeout(finish, duration);
   }
 
   function nextSlide() {
@@ -117,39 +136,38 @@ export function createVotingReminders(
     return slide;
   }
 
-  function show(kind: VotingNotice['kind'], duration: number, audible = false) {
+  function show(kind: VotingNotice['kind'], duration: number) {
     if (!state || active || Date.now() < blockedUntil) {
       return false;
     }
     clearTimeout(periodic);
     active = {
       year: state.year,
-      round: roundName(state),
+      round: roundName(state.currentRound, Math.max(...state.matches.map(match => match.round))),
       kind,
     };
-    // Let dismissal win over a simultaneous fifth slide at 20 s.
-    expiry = setTimeout(finish, duration);
+    setDuration(duration);
     if (kind === 'reminder') {
       active.slide = nextSlide();
       if (slides.length > 1) {
         rotation = setInterval(() => {
-          if (active) {
+          if (active && !active.leaving) {
             active = {
               ...active,
               slide: nextSlide(),
             };
-            render(active, false);
+            render(active);
           }
         }, rotationInterval);
       }
     }
-    render(active, audible);
+    render(active, entryCues[kind]);
     return true;
   }
 
   function remind() {
     return state?.phase === 'open' && slides.length > 0 && Date.now() >= adUntil
-      && show('reminder', ordinaryDuration, true);
+      && show('reminder', ordinaryDuration);
   }
 
   return {
@@ -221,12 +239,10 @@ export function createVotingReminders(
         }
         return;
       }
-      // A break can start mid-cue. Keep the current pairing and stop the sound immediately.
+      // Take over the existing reminder in place, including its cue and rotation.
       if (active?.kind === 'reminder') {
         automaticNotice = true;
-        render(active, false);
-        clearTimeout(expiry);
-        expiry = setTimeout(finish, deadline - now);
+        setDuration(deadline - now);
       } else {
         dismiss();
         automaticNotice = show('reminder', deadline - now);
