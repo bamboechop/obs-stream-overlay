@@ -60,6 +60,17 @@ it('renders only published scores and credits for the selected matchup', async (
     const champion = { ...result.eliminated, entryId: result.winnerEntryId, username: 'Keks' };
     const crowned = { ...revealed, phase: 'crowned', champion };
     assert.match(await render(crowned), /von Keks/);
+    // Even a saved 0–0 and the previous celebration cannot leak into a title.
+    const title = await renderToString(h(Matchup, {
+      state: crowned,
+      match: crowned.matches[0],
+      last: 1,
+      titleOnly: true,
+      result,
+      frame: { progress: 1, won: true, celebrating: true },
+    }));
+    assert.equal(title.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), 'Finale Wer wird Toasty des Jahres?');
+    assert.doesNotMatch(title, /<img|duel|credit|victor|winner|celebration|score|path/);
     const during = frame => render(crowned, crowned.matches[0], 1, frame);
     assert.doesNotMatch(await during({ progress: 0.3 }), /Keks|Pixel|KW|Finalsieg|Münze|%/);
     assert.doesNotMatch(await during({ progress: 1, tossMs: 2005 }), /Keks|Pixel|KW|Finalsieg|%/);

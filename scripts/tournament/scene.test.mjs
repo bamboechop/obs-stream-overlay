@@ -161,6 +161,33 @@ it('accepts Deck camera commands and reports the limits of a crowded draw', () =
   assert.equal(state.currentRound, 1);
 });
 
+it('steps through titles in both directions without entering byes or wrapping', () => {
+  const state = draw(52);
+  const nav = useNavigation(shallowRef(state));
+  const contests = pairings(state, 1);
+  nav.navigate('matchup');
+  for (const [command, order] of [
+    ['next', contests],
+    [
+      'previous',
+      contests.toReversed(),
+    ],
+  ]) {
+    for (const match of order.slice(1)) {
+      assert.equal(nav.navigate(command), true);
+      assert.equal(nav.view.value, 'title');
+      assert.equal(nav.selected.value.id, match.id);
+      assert.equal(nav.navigate('zoom-in'), false);
+    }
+    assert.equal(nav.navigate(command), false);
+    assert.equal(nav.selected.value.id, order.at(-1).id);
+    assert.equal(nav.view.value, 'title');
+  }
+  nav.navigate('tree');
+  nav.navigate('next');
+  assert.equal(nav.view.value, 'focus');
+});
+
 it('keeps focus on a visible bye when the only contest is in the other half', () => {
   const state = draw(33);
   const nav = useNavigation(shallowRef(state));

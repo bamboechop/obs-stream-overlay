@@ -314,6 +314,64 @@ for (const action of ['reveal', 'coin']) {
   });
 }
 
+it('keeps stepped contests silent and unarmed until explicit Deck selection', async (t) => {
+  const { open, partial, revealed, event } = fixtures;
+  const first = { ...open.matches[0], side: 'left' };
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    side: 'right',
+    position: 1,
+  };
+  const state = {
+    ...open,
+    matches: [first, second],
+    phase: 'closed',
+    revision: 2,
+  };
+  const { events, controller, nav, snapshot, deliver, plays, press } = await mountPresentation(t, state);
+  const send = events.controls.present;
+  assert.equal(send('matchup').held.matchId, first.id);
+  assert.equal(send('next').accepted, true);
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('inspect').held, undefined);
+  assert.equal(send('replay').accepted, false);
+  assert.equal(send('intro').held.matchId, second.id);
+  assert.equal(send('intro').held.matchId, second.id);
+  assert.equal(controller.intro.value, true);
+  press('ArrowLeft');
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('confirm').held, undefined);
+
+  // Other organizers can publish the selected result while its title is up.
+  snapshot.value = { ...partial, matches: state.matches };
+  deliver({ ...event, action: 'reveal', revision: 3 }, snapshot.value);
+  await nextTick();
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(controller.frame.value, undefined);
+  snapshot.value = { ...revealed, matches: state.matches };
+  deliver(event, snapshot.value);
+  await nextTick();
+  assert.equal(nav.view.value, 'title');
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
+  press('Enter');
+  assert.equal(nav.view.value, 'match');
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(send('matchup').held.decision, 'coin');
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
+  send('next');
+  send('previous');
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('replay').accepted, true);
+  assert.equal(controller.frame.value.progress, 0);
+  assert.equal(controller.frame.value.won, false);
+  assert.equal(send('inspect').accepted, false);
+  assert.deepEqual(plays, ['opening', 'coin', 'result']);
+});
+
 it('invalidates live holds on navigation, hidden sources, outages and reconnects', async (t) => {
   const state = { ...fixtures.open, phase: 'closed', revision: 2 };
   const { events, press, shown, live, snapshot } = await mountPresentation(t, state);

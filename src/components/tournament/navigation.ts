@@ -4,8 +4,11 @@ import type { TournamentMatch } from '@/services/tournament.service';
 import { computed, ref, watch } from 'vue';
 import { adjacent, camera, height, pairings, roundLayout, treeLayout, width } from './bracket.ts';
 
+// A title is a selected contest, but never a presented match or a live target.
+type NavigationView = View | 'title';
+
 export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
-  const view = ref<View>('tree');
+  const view = ref<NavigationView>('tree');
   const selectedId = ref('');
   const selected = computed(() => snapshot.value?.matches.find(match => match.id === selectedId.value));
   const round = computed(() => selected.value?.round ?? snapshot.value?.currentRound ?? 1);
@@ -26,7 +29,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
   const position = ref(camera(0, 0, 1));
   const dragging = ref(false);
 
-  function show(next: View, target = selected.value) {
+  function show(next: NavigationView, target = selected.value) {
     if (!snapshot.value || !target) {
       return;
     }
@@ -64,8 +67,8 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
     }
     const target = adjacent(snapshot.value, selected.value, direction);
     if (target) {
-      show(view.value === 'match'
-        ? 'match'
+      show(view.value === 'match' || view.value === 'title'
+        ? 'title'
         : 'focus', target);
     }
     return !!target;
@@ -93,7 +96,7 @@ export function useNavigation(snapshot: Readonly<Ref<Snapshot | null>>) {
   }, { immediate: true });
 
   function zoom(factor: number, x = 0, y = 0) {
-    if (view.value === 'match') {
+    if (view.value === 'match' || view.value === 'title') {
       return;
     }
     const before = position.value;

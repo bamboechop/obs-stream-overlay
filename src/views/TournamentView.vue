@@ -16,13 +16,14 @@
             :match="selected"
             :state="snapshot" />
           <Matchup
-            v-else-if="view === 'match'"
+            v-else-if="view === 'match' || view === 'title'"
             :class="{ opening }"
             :frame
             :last
             :match="selected"
-            :result="intro ? undefined : results.get(selected.id)"
-            :state="snapshot" />
+            :result="view === 'match' && !intro ? results.get(selected.id) : undefined"
+            :state="snapshot"
+            :title-only="view === 'title'" />
           <template v-else>
             <header>
               <h1>{{ heading }}</h1>
@@ -104,7 +105,7 @@ const heading = computed(() => {
 const neighbours = computed(() => {
   const state = snapshot.value;
   const match = selected.value;
-  if (!state || !match || (view.value !== 'match' && view.value !== 'focus')) {
+  if (!state || !match || (view.value !== 'match' && view.value !== 'title' && view.value !== 'focus')) {
     return [];
   }
   return ([-1, 1] as const).flatMap((direction) => {

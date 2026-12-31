@@ -228,6 +228,7 @@ export function usePresentation(
     }
     if (command === 'matchup') {
       if (recap.value) {
+        opening.value = false;
         recap.value = false;
         return true;
       }
@@ -255,6 +256,7 @@ export function usePresentation(
     if (command === 'recap' && match.side !== 'final') {
       return false;
     }
+    holdId = undefined;
     navigation.show('match');
     if (!intro.value) {
       reset();
