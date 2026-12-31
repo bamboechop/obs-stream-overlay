@@ -161,6 +161,94 @@ it('accepts Deck camera commands and reports the limits of a crowded draw', () =
   assert.equal(state.currentRound, 1);
 });
 
+it('steps through titles in both directions without entering byes or wrapping', () => {
+  const state = draw(52);
+  const nav = useNavigation(shallowRef(state));
+  const contests = pairings(state, 1);
+  nav.navigate('matchup');
+  for (const [command, order] of [
+    ['next', contests],
+    [
+      'previous',
+      contests.toReversed(),
+    ],
+  ]) {
+    for (const match of order.slice(1)) {
+      assert.equal(nav.navigate(command), true);
+      assert.equal(nav.view.value, 'title');
+      assert.equal(nav.selected.value.id, match.id);
+      assert.equal(nav.navigate('zoom-in'), false);
+    }
+    assert.equal(nav.navigate(command), false);
+    assert.equal(nav.selected.value.id, order.at(-1).id);
+    assert.equal(nav.view.value, 'title');
+  }
+  nav.navigate('tree');
+  nav.navigate('next');
+  assert.equal(nav.view.value, 'focus');
+});
+
+it('protects the automatic tree while respecting explicit public views during a same-round bulk reveal', () => {
+  const closed = {
+    ...draw(8),
+    revision: 2,
+    phase: 'closed',
+  };
+  const results = pairings(closed, 1).map(match => ({
+    ...fixtures.revealed.results[0],
+    matchId: match.id,
+    winnerEntryId: match.first.entryId,
+    eliminated: { ...fixtures.revealed.results[0].eliminated, entryId: match.second.entryId },
+  }));
+  const published = {
+    ...closed,
+    revision: 3,
+    phase: 'revealed',
+    results,
+  };
+  for (const [command, expected] of [
+    [undefined, 'title'],
+    ['tree', 'tree'], // Baum is deliberate even when the automatic tree is already on screen.
+    ['left', 'left'],
+    ['right', 'right'],
+    ['round-current', 'round'],
+    ['focus', 'focus'],
+  ]) {
+    const snapshot = shallowRef(closed);
+    const ready = shallowRef(true);
+    const nav = useNavigation(snapshot, ready);
+    if (command) {
+      assert.equal(nav.navigate(command), true);
+    }
+    const selected = nav.selected.value.id;
+    ready.value = false;
+    snapshot.value = null;
+    ready.value = true;
+    snapshot.value = published;
+    assert.equal(nav.view.value, expected);
+    assert.equal(nav.selected.value.id, selected);
+  }
+});
+
+it('keeps the default tree through a close or unchanged return but conceals a newly decided tie', () => {
+  const snapshot = shallowRef(fixtures.open);
+  const ready = shallowRef(true);
+  const nav = useNavigation(snapshot, ready);
+  ready.value = false;
+  snapshot.value = { ...fixtures.open, revision: 2, phase: 'closed' };
+  ready.value = true;
+  assert.equal(nav.view.value, 'tree');
+
+  snapshot.value = fixtures.partial;
+  ready.value = false;
+  ready.value = true;
+  assert.equal(nav.view.value, 'tree');
+  ready.value = false;
+  snapshot.value = fixtures.revealed;
+  ready.value = true;
+  assert.equal(nav.view.value, 'title');
+});
+
 it('keeps focus on a visible bye when the only contest is in the other half', () => {
   const state = draw(33);
   const nav = useNavigation(shallowRef(state));

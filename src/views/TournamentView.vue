@@ -1,6 +1,7 @@
 <template>
   <div
     class="flex h-dvh w-dvw items-center justify-center overflow-hidden"
+    :class="{ invisible: !ready }"
     lang="de">
     <WindowFrame
       :active="active !== false && available && !!snapshot"
@@ -16,13 +17,14 @@
             :match="selected"
             :state="snapshot" />
           <Matchup
-            v-else-if="view === 'match'"
+            v-else-if="view === 'match' || view === 'title'"
             :class="{ opening }"
             :frame
             :last
             :match="selected"
-            :result="intro ? undefined : results.get(selected.id)"
-            :state="snapshot" />
+            :result="view === 'match' && !anonymous ? results.get(selected.id) : undefined"
+            :state="snapshot"
+            :title-only="view === 'title'" />
           <template v-else>
             <header>
               <h1>{{ heading }}</h1>
@@ -71,15 +73,20 @@ import FinalRecap from '@/components/tournament/FinalRecap.vue';
 import Matchup from '@/components/tournament/Matchup.vue';
 import { useNavigation } from '@/components/tournament/navigation';
 import { portraitRecovery } from '@/components/tournament/portrait';
-import { usePresentation } from '@/components/tournament/presentation';
+import { usePresentation, useSceneReady } from '@/components/tournament/presentation';
 import { useEventStreamComposable } from '@/composables/event-stream.composable';
 import { provideTournament } from '@/composables/tournament.composable';
 import { tournamentImageUrl } from '@/services/tournament.service';
 
 const { width: windowWidth, height: windowHeight } = useWindowSize();
 const tournament = provideTournament();
-const { snapshot, available, resync } = tournament;
-const navigation = useNavigation(snapshot);
+const { snapshot, available } = tournament;
+// A preview can render before OBS says anything. Only a source-local
+// activation is evidence that this document has been on Program.
+const active = ref<boolean>();
+const visible = ref(true);
+const ready = useSceneReady(tournament, visible, active);
+const navigation = useNavigation(snapshot, ready);
 const { view, selected, last, round, boxes, position, dragging, choose, wheel, down, move, up } = navigation;
 const results = computed(() => new Map(snapshot.value?.results.map(result => [result.matchId, result])));
 const phases = {
@@ -104,7 +111,7 @@ const heading = computed(() => {
 const neighbours = computed(() => {
   const state = snapshot.value;
   const match = selected.value;
-  if (!state || !match || (view.value !== 'match' && view.value !== 'focus')) {
+  if (!state || !match || (view.value !== 'match' && view.value !== 'title' && view.value !== 'focus')) {
     return [];
   }
   return ([-1, 1] as const).flatMap((direction) => {
@@ -147,23 +154,17 @@ useEventListener(document, 'visibilitychange', () => {
   }
 });
 
-// A preview can render before OBS says anything. Only a source-local
-// activation is evidence that this document has been on Program.
-const active = ref<boolean>();
-const visible = ref(true);
-const { key, frame, opening, intro, recap } = usePresentation(tournament, navigation, visible, active);
+const { key, frame, opening, anonymous, recap } = usePresentation(tournament, navigation, ready, active);
 useEventListener(window, 'obsSourceActiveChanged', (event: CustomEvent<{ active: boolean }>) => {
   active.value = event.detail.active;
   if (active.value) {
     recoverPortraits();
-    void resync();
   }
 });
 useEventListener(window, 'obsSourceVisibleChanged', (event: CustomEvent<{ visible: boolean }>) => {
   visible.value = event.detail.visible;
   if (visible.value) {
     recoverPortraits();
-    void resync();
   }
 });
 useEventListener(window, 'keydown', key);

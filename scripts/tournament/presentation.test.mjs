@@ -64,17 +64,21 @@ async function mountPresentation(t, initial) {
     optimizeDeps: { noDiscovery: true },
   });
   t.after(() => vite.close());
-  const { usePresentation } = await vite.ssrLoadModule('/src/components/tournament/presentation.ts');
+  const { usePresentation, useSceneReady } = await vite.ssrLoadModule('/src/components/tournament/presentation.ts');
   const { live, plays, active, events } = await vite.ssrLoadModule(mock);
   const snapshot = shallowRef(initial);
-  const nav = useNavigation(snapshot);
+  let nav;
+  let ready;
   const shown = ref(true);
   const sourceActive = ref(true);
   let deliver;
   let controller;
   const tournament = {
     snapshot,
-    resync: async () => {},
+    updates: ref(0),
+    resync: async () => {
+      tournament.updates.value++;
+    },
     onTransition(callback) {
       deliver = callback;
       return () => {};
@@ -91,7 +95,9 @@ async function mountPresentation(t, initial) {
     createElement: () => ({}),
   }).createApp({
     setup() {
-      controller = usePresentation(tournament, nav, shown, sourceActive);
+      ready = useSceneReady(tournament, shown, sourceActive);
+      nav = useNavigation(snapshot, ready);
+      controller = usePresentation(tournament, nav, ready, sourceActive);
       return () => h('div');
     },
   });
@@ -104,6 +110,8 @@ async function mountPresentation(t, initial) {
   events['eventstream.open']();
   return {
     press,
+    ready,
+    tournament,
     controller,
     nav,
     snapshot,
@@ -314,6 +322,64 @@ for (const action of ['reveal', 'coin']) {
   });
 }
 
+it('keeps stepped contests silent and unarmed until explicit Deck selection', async (t) => {
+  const { open, partial, revealed, event } = fixtures;
+  const first = { ...open.matches[0], side: 'left' };
+  const second = {
+    ...first,
+    id: crypto.randomUUID(),
+    side: 'right',
+    position: 1,
+  };
+  const state = {
+    ...open,
+    matches: [first, second],
+    phase: 'closed',
+    revision: 2,
+  };
+  const { events, controller, nav, snapshot, deliver, plays, press } = await mountPresentation(t, state);
+  const send = events.controls.present;
+  assert.equal(send('matchup').held.matchId, first.id);
+  assert.equal(send('next').accepted, true);
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('inspect').held, undefined);
+  assert.equal(send('replay').accepted, false);
+  assert.equal(send('intro').held.matchId, second.id);
+  assert.equal(send('intro').held.matchId, second.id);
+  assert.equal(controller.anonymous.value, true);
+  press('ArrowLeft');
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('confirm').held, undefined);
+
+  // Other organizers can publish the selected result while its title is up.
+  snapshot.value = { ...partial, matches: state.matches };
+  deliver({ ...event, action: 'reveal', revision: 3 }, snapshot.value);
+  await nextTick();
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(controller.frame.value, undefined);
+  snapshot.value = { ...revealed, matches: state.matches };
+  deliver(event, snapshot.value);
+  await nextTick();
+  assert.equal(nav.view.value, 'title');
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
+  press('Enter');
+  assert.equal(nav.view.value, 'match');
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(send('matchup').held.decision, 'coin');
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
+  send('next');
+  send('previous');
+  assert.equal(nav.view.value, 'title');
+  assert.equal(send('replay').accepted, true);
+  assert.equal(controller.frame.value.progress, 0);
+  assert.equal(controller.frame.value.won, false);
+  assert.equal(send('inspect').accepted, false);
+  assert.deepEqual(plays, ['opening', 'coin', 'result']);
+});
+
 it('invalidates live holds on navigation, hidden sources, outages and reconnects', async (t) => {
   const state = { ...fixtures.open, phase: 'closed', revision: 2 };
   const { events, press, shown, live, snapshot } = await mountPresentation(t, state);
@@ -376,10 +442,10 @@ it('pins live cues and replay to a held match and drops cancelled or silently re
   shown.value = true;
   press('o');
   press('o');
-  assert.equal(controller.intro.value, true);
+  assert.equal(controller.anonymous.value, true);
   press('p');
   press('p');
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   assert.deepEqual(plays.slice(2), ['opening', 'coin', 'result']);
   assert.equal(snapshot.value, revealed);
   assert.equal(nav.selected.value.id, event.matchId);
@@ -416,9 +482,9 @@ it('Duell exposes a silently recovered result without replaying it or skipping t
   snapshot.value = fixtures.partial;
   events['eventstream.open']();
   await nextTick();
-  assert.equal(controller.intro.value, true);
+  assert.equal(controller.anonymous.value, true);
   assert.equal(send('matchup').held.decision, 'pending-coin');
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   assert.equal(controller.opening.value, false);
   assert.equal(controller.frame.value, undefined);
   assert.deepEqual(plays, ['opening']);
@@ -430,11 +496,31 @@ it('Duell exposes a silently recovered result without replaying it or skipping t
   shown.value = true;
   assert.equal(send('matchup').accepted, true);
   assert.equal(controller.recap.value, false);
-  assert.equal(controller.intro.value, true);
+  assert.equal(controller.anonymous.value, true);
   assert.equal(send('matchup').held.decision, 'coin');
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   assert.equal(controller.frame.value, undefined);
   assert.deepEqual(plays, ['opening', 'opening']);
+});
+
+it('holds an unrevealed Duell anonymously across silent publication until a deliberate action', async (t) => {
+  const { open, revealed } = fixtures;
+  const { controller, events, shown, snapshot, plays } = await mountPresentation(t, { ...open, phase: 'closed' });
+  const send = events.controls.present;
+  assert.equal(send('matchup').held.decision, 'hidden');
+  shown.value = false;
+  snapshot.value = revealed;
+  shown.value = true;
+  await nextTick();
+  assert.equal(controller.anonymous.value, true);
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(send('intro').held.decision, 'coin');
+  assert.equal(send('intro').held.decision, 'coin');
+  assert.deepEqual(plays, ['opening']);
+  assert.equal(send('matchup').held.decision, 'coin');
+  assert.equal(controller.anonymous.value, false);
+  assert.equal(controller.frame.value, undefined);
+  assert.deepEqual(plays, ['opening']);
 });
 
 it('allows a confirmed decision to end a recovered hold', async (t) => {
@@ -442,11 +528,11 @@ it('allows a confirmed decision to end a recovered hold', async (t) => {
   press('o');
   shown.value = false;
   shown.value = true;
-  assert.equal(controller.intro.value, true);
+  assert.equal(controller.anonymous.value, true);
   snapshot.value = fixtures.revealed;
   deliver(fixtures.event, fixtures.revealed);
   await nextTick();
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   assert.deepEqual(plays, ['opening', 'coin', 'result']);
 });
 
@@ -460,7 +546,7 @@ for (const key of ['o', 'j']) {
     };
     const { press, controller, snapshot, shown, live, plays, active, events } = await mountPresentation(t, state);
     function assertHeld() {
-      assert.equal(controller.intro.value, true);
+      assert.equal(controller.anonymous.value, true);
       assert.equal(controller.opening.value, false);
       assert.equal(controller.recap.value, key === 'j');
       assert.equal(controller.frame.value, undefined);
@@ -488,10 +574,10 @@ for (const key of ['o', 'j']) {
     if (key === 'j') {
       press('Enter');
       assert.equal(controller.recap.value, false);
-      assert.equal(controller.intro.value, true);
+      assert.equal(controller.anonymous.value, true);
     }
     press('p');
-    assert.equal(controller.intro.value, false);
+    assert.equal(controller.anonymous.value, false);
     assert.deepEqual(plays, [
       'opening',
       'coin',
@@ -500,6 +586,174 @@ for (const key of ['o', 'j']) {
     ]);
   });
 }
+
+for (const action of ['reveal', 'reveal-all']) {
+  for (const interrupted of [false, true]) {
+    it(`protects the default tree after hidden ${action} with ${interrupted ? 'interrupted' : 'normal'} delivery`, async (t) => {
+      const { open, revealed } = fixtures;
+      const closed = { ...open, revision: 2, phase: 'closed' };
+      const { nav, events, shown, snapshot, ready, tournament, deliver, plays } = await mountPresentation(t, closed);
+      const result = action === 'reveal-all'
+        ? revealed.results[0] // A bulk decision can settle 0–0 in one revision.
+        : {
+            ...revealed.results[0],
+            decision: 'votes',
+            first: { votes: 1, percentage: 100 },
+            second: { votes: 0, percentage: 0 },
+          };
+      const published = {
+        ...revealed,
+        revision: 3,
+        results: [result],
+      };
+      assert.equal(nav.view.value, 'tree');
+      shown.value = false;
+      if (interrupted) {
+        events['eventstream.disconnected']();
+        // The first indication of publication is the read on scene return.
+        tournament.resync = async () => {
+          snapshot.value = published;
+          tournament.updates.value++;
+        };
+      } else {
+        snapshot.value = published;
+        tournament.updates.value++;
+        deliver({
+          action,
+          year: published.year,
+          round: published.currentRound,
+          revision: published.revision,
+          sentAt: Date.now(),
+          ...(action === 'reveal'
+            ? { matchId: result.matchId }
+            : {}),
+        }, published);
+      }
+      assert.equal(ready.value, false);
+      shown.value = true;
+      assert.equal(ready.value, true);
+      assert.equal(nav.view.value, 'title');
+      assert.equal(nav.selected.value.id, result.matchId);
+      assert.equal(events.controls.present('inspect').accepted, false);
+      assert.deepEqual(plays, []);
+    });
+  }
+}
+
+it('waits for a delivered snapshot on scene entry, even across a failed or superseded read', async (t) => {
+  const { open } = fixtures;
+  const semi = { ...open.matches[0], id: 'semi', side: 'left' };
+  const final = { ...open.matches[0], round: 2 };
+  const initial = {
+    ...open,
+    matches: [semi, final],
+    phase: 'closed',
+  };
+  const { controller, events, shown, ready, nav, tournament, plays } = await mountPresentation(t, initial);
+  const send = events.controls.present;
+  assert.equal(send('intro').held.matchId, semi.id);
+  // A resync promise may finish before the request that superseded it.
+  tournament.resync = async () => {};
+  shown.value = false;
+  shown.value = true;
+  await nextTick();
+  assert.equal(ready.value, false);
+  assert.equal(send('inspect').accepted, false);
+  assert.equal(send('matchup').accepted, false);
+  tournament.snapshot.value = null;
+  tournament.updates.value++;
+  assert.equal(send('intro').accepted, false);
+  tournament.snapshot.value = { ...initial, currentRound: 2, revision: 6 };
+  tournament.updates.value++;
+  assert.equal(ready.value, true);
+  assert.equal(nav.view.value, 'title');
+  assert.equal(nav.selected.value.id, final.id);
+  assert.equal(controller.anonymous.value, false);
+  assert.equal(send('inspect').accepted, false);
+  assert.deepEqual(plays, ['opening']);
+});
+
+it('resets tree, focus and matchup on an off-scene advance, and recap on a new edition', async (t) => {
+  const { open } = fixtures;
+  const first = { ...open.matches[0], id: 'left', side: 'left' };
+  const second = {
+    ...first,
+    id: 'right',
+    side: 'right',
+    position: 1,
+  };
+  const final = { ...open.matches[0], round: 2 };
+  const initial = {
+    ...open,
+    matches: [first, second, final],
+    phase: 'closed',
+  };
+  for (const command of ['tree', 'focus', 'matchup']) {
+    const { nav, events, plays, controller, snapshot, ready, sourceActive } = await mountPresentation(t, initial);
+    const send = events.controls.present;
+    send('next');
+    send(command);
+    send('dramatic');
+    sourceActive.value = false;
+    snapshot.value = { ...initial, currentRound: 2, revision: 7 };
+    assert.equal(ready.value, false);
+    sourceActive.value = true;
+    assert.equal(ready.value, true);
+    assert.equal(nav.view.value, 'title');
+    assert.equal(nav.selected.value.id, final.id);
+    assert.equal(events.controls.pace(), 'dramatic');
+    assert.equal(send('inspect').accepted, false);
+    assert.deepEqual(plays, []);
+    assert.equal(send('recap').accepted, true);
+    sourceActive.value = false;
+    snapshot.value = { ...initial, year: open.year + 1 };
+    sourceActive.value = true;
+    assert.equal(controller.recap.value, false);
+    assert.equal(nav.view.value, 'title');
+    assert.equal(nav.selected.value.id, first.id);
+    assert.equal(send('inspect').accepted, false);
+    assert.deepEqual(plays, ['opening']);
+  }
+});
+
+it('keeps the same selection across bulk recovery and respects explicit public views', async (t) => {
+  const { revealed, open } = fixtures;
+  const { nav, events, controller, shown, snapshot, plays } = await mountPresentation(t, revealed);
+  const send = events.controls.present;
+  assert.equal(nav.view.value, 'title');
+  for (const command of ['tree', 'focus', 'round-current']) {
+    assert.equal(send(command).accepted, true);
+    shown.value = false;
+    shown.value = true;
+    assert.equal(nav.view.value, command === 'round-current'
+      ? 'round'
+      : command);
+  }
+  assert.equal(send('intro').held.decision, 'coin');
+  shown.value = false;
+  events['eventstream.disconnected']();
+  snapshot.value = { ...revealed, revision: 5 };
+  events['eventstream.open']();
+  shown.value = true;
+  assert.equal(nav.view.value, 'match');
+  assert.equal(nav.selected.value.id, open.matches[0].id);
+  assert.equal(controller.anonymous.value, true);
+  assert.equal(controller.opening.value, false);
+  assert.equal(send('inspect').accepted, false);
+  assert.deepEqual(plays, ['opening']);
+  shown.value = false;
+  snapshot.value = {
+    ...open,
+    revision: 6,
+    matches: [
+      { ...open.matches[0], id: 'replacement' },
+    ],
+  };
+  shown.value = true;
+  assert.equal(nav.view.value, 'title');
+  assert.equal(nav.selected.value.id, 'replacement');
+  assert.equal(controller.anonymous.value, false);
+});
 
 it('ends an anonymous hold on a different match, leaving the view or changing edition', async (t) => {
   const { revealed } = fixtures;
@@ -514,20 +768,25 @@ it('ends an anonymous hold on a different match, leaving the view or changing ed
     ...revealed,
     matches: [first, second],
   };
-  const { press, controller, snapshot, nav } = await mountPresentation(t, state);
+  const { press, controller, snapshot, nav, plays } = await mountPresentation(t, state);
   press('o');
   press('ArrowRight');
   assert.equal(nav.selected.value.id, second.id);
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   press('o');
   press('Escape');
+  assert.equal(controller.anonymous.value, false);
   press('Enter');
-  assert.equal(controller.intro.value, false);
+  // The second contest is still unpublished. Re-entering it silently
+  // must leave Intro available again, independent of the previous hold.
+  assert.equal(controller.anonymous.value, true);
+  assert.equal(controller.opening.value, false);
   press('o');
+  assert.deepEqual(plays, ['opening', 'opening', 'opening']);
   snapshot.value = null;
   await nextTick();
   snapshot.value = { ...state, year: state.year + 1 };
   await nextTick();
-  assert.equal(controller.intro.value, false);
+  assert.equal(controller.anonymous.value, false);
   assert.equal(nav.view.value, 'tree');
 });

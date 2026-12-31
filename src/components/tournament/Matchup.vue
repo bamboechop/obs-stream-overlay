@@ -8,7 +8,9 @@
         {{ heading }}
       </h1>
     </header>
-    <div class="duel">
+    <div
+      v-if="!titleOnly"
+      class="duel">
       <div
         v-for="entry in entries"
         :key="`${state.year}:${entry.side}:${entry.id}`"
@@ -73,7 +75,7 @@
       </div>
     </div>
     <Champion
-      v-if="frame?.celebrating && final && state.champion && state.champion.entryId === result?.winnerEntryId"
+      v-if="!titleOnly && frame?.celebrating && final && state.champion && state.champion.entryId === result?.winnerEntryId"
       :credit="state.champion"
       :year="state.year" />
   </section>
@@ -92,10 +94,11 @@ import GoldCoin from './GoldCoin.vue';
 import Portrait from './Portrait.vue';
 import WinningPath from './WinningPath.vue';
 
-const { state, match, last, result, frame } = defineProps<{
+const { state, match, last, titleOnly, result, frame } = defineProps<{
   state: Snapshot;
   match: TournamentMatch;
   last: number;
+  titleOnly?: boolean;
   result?: TournamentResult;
   frame?: RevealFrame;
 }>();
@@ -109,28 +112,28 @@ const heading = computed(() => {
   if (match.bye) {
     return 'Freilos';
   }
-  if (result && progress.value < 1) {
+  if (titleOnly || !result) {
+    if (final.value) {
+      return 'Wer wird Toasty des Jahres?';
+    }
+    return match.round === last - 1
+      ? 'Wer zieht ins Finale ein?'
+      : 'Wer kommt weiter?';
+  }
+  if (progress.value < 1) {
     return 'Die Stimmen werden gezählt';
   }
-  if (result && tie.value && (!decided.value || result.decision === 'pending-coin')) {
+  if (tie.value && (!decided.value || result.decision === 'pending-coin')) {
     return result.first.votes === 0
       ? 'Keine Stimmen – die Münze entscheidet'
       : 'Gleichstand – die Münze entscheidet';
   }
-  if (final.value && state.champion && result && !frame) {
+  if (final.value && state.champion && !frame) {
     return `Toasty des Jahres ${state.year}`;
   }
-  if (result) {
-    return result.decision === 'coin'
-      ? 'Per Münzwurf entschieden'
-      : 'Das Ergebnis';
-  }
-  if (final.value) {
-    return 'Wer wird Toasty des Jahres?';
-  }
-  return match.round === last - 1
-    ? 'Wer zieht ins Finale ein?'
-    : 'Wer kommt weiter?';
+  return result.decision === 'coin'
+    ? 'Per Münzwurf entschieden'
+    : 'Das Ergebnis';
 });
 
 const entries = computed(() => (['first', 'second'] as const).map((side) => {
@@ -270,9 +273,11 @@ strong, .winner {
   .opening .entry:first-child .portrait { animation-delay: 150ms; }
   .opening .entry:nth-child(2) .portrait { animation-delay: 410ms; }
   .opening .versus { animation-delay: 730ms; }
-  .playing .portrait { transition: filter 400ms ease; }
-  .playing .score { animation: appear 180ms ease-out; transition: border-color 300ms, box-shadow 300ms, color 300ms; }
-  .playing .fill { transition: background-color 300ms; }
+  .playing .score { animation: appear 180ms ease-out; }
+  /* Animate gold in only. A replay must lose the prior winner on its first frame. */
+  .playing .victor { transition: filter 400ms ease; }
+  .playing .winner { transition: border-color 300ms, box-shadow 300ms, color 300ms; }
+  .playing .winner .fill { transition: background-color 300ms; }
   .playing .credit > * { animation: appear 450ms 180ms ease-out both; }
   .playing h1, .playing .versus > span { animation: appear 220ms ease-out; }
   .playing .winner::after {
