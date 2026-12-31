@@ -5,6 +5,7 @@ type Snapshot = Pick<TournamentSnapshot, 'year' | 'currentRound' | 'phase'> & {
 };
 
 type Slide = { id: string; first: string; second: string } | { id: 'prize' };
+type Cue = 'voting' | 'closing';
 
 export interface VotingNotice {
   year: number;
@@ -41,6 +42,11 @@ function slidesFor(state: Snapshot) {
 
 const ordinaryDuration = 20_000;
 const rotationInterval = 5000;
+const entryCues: Record<VotingNotice['kind'], Cue | undefined> = {
+  open: undefined,
+  close: 'closing',
+  reminder: 'voting',
+};
 const automaticKey = 'tournament-reminder:automatic';
 
 function savedAutomatic() {
@@ -64,7 +70,7 @@ function savedCursor(key: string) {
 }
 
 export function createVotingReminders(
-  render: (notice: VotingNotice | null, audible: boolean) => void,
+  render: (notice: VotingNotice | null, cue?: Cue) => void,
   random = Math.random,
 ) {
   let state: Snapshot | null = null;
@@ -98,7 +104,7 @@ export function createVotingReminders(
     clearInterval(rotation);
     active = null;
     automaticNotice = false;
-    render(null, false);
+    render(null);
   }
 
   function finish() {
@@ -117,7 +123,7 @@ export function createVotingReminders(
     return slide;
   }
 
-  function show(kind: VotingNotice['kind'], duration: number, audible = false) {
+  function show(kind: VotingNotice['kind'], duration: number) {
     if (!state || active || Date.now() < blockedUntil) {
       return false;
     }
@@ -138,18 +144,18 @@ export function createVotingReminders(
               ...active,
               slide: nextSlide(),
             };
-            render(active, false);
+            render(active);
           }
         }, rotationInterval);
       }
     }
-    render(active, audible);
+    render(active, entryCues[kind]);
     return true;
   }
 
   function remind() {
     return state?.phase === 'open' && slides.length > 0 && Date.now() >= adUntil
-      && show('reminder', ordinaryDuration, true);
+      && show('reminder', ordinaryDuration);
   }
 
   return {
@@ -221,10 +227,9 @@ export function createVotingReminders(
         }
         return;
       }
-      // A break can start mid-cue. Keep the current pairing and stop the sound immediately.
+      // Take over the existing reminder in place, including its cue and rotation.
       if (active?.kind === 'reminder') {
         automaticNotice = true;
-        render(active, false);
         clearTimeout(expiry);
         expiry = setTimeout(finish, deadline - now);
       } else {

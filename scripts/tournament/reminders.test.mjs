@@ -37,10 +37,12 @@ function setup(t, random = 0) {
     now: 1_000_000,
   });
   const frames = [];
-  let cues = 0;
-  const reminders = createVotingReminders((frame, audible) => {
+  const sounds = [];
+  const reminders = createVotingReminders((frame, cue) => {
     frames.push(frame);
-    cues += Number(audible);
+    if (cue) {
+      sounds.push(cue);
+    }
   }, () => random);
   return {
     reminders,
@@ -49,7 +51,8 @@ function setup(t, random = 0) {
     slides: () => frames.flatMap(frame => frame?.slide
       ? [frame.slide.id]
       : []),
-    cues: () => cues,
+    cues: () => sounds.length,
+    sounds,
   };
 }
 
@@ -87,8 +90,8 @@ it('only the OBS reminder source answers Auto, status and manual commands alongs
   function mount(name, obsstudio) {
     globalThis.window = { obsstudio, clearTimeout };
     window.top = window;
-    const reminders = createVotingReminders((_, audible) => {
-      if (audible) {
+    const reminders = createVotingReminders((_, cue) => {
+      if (cue) {
         cues.push(name);
       }
     });
@@ -160,6 +163,7 @@ it('disables automatic reminders only, preserving manual prompts and announcemen
   reminders.update({ ...open, phase: 'closed' });
   reminders.announce('close');
   assert.equal(current().kind, 'close');
+  assert.equal(cues(), 3);
   assert.equal(reminders.remind(), false);
 });
 
@@ -180,7 +184,7 @@ it('cancels a periodic or ad appearance and starts a fresh interval on re-enable
   tick(1_199_999);
   assert.equal(current(), null);
   tick(1);
-  assert.equal(cues(), 2);
+  assert.equal(cues(), 3);
 });
 
 it('restores Auto on source reload without changing the saved rotation', (t) => {
@@ -310,11 +314,11 @@ it('ignores expired breaks and does not repeat an ad on re-enable', (t) => {
   assert.equal(reminders.remind(), false);
   tick(55_000);
   assert.equal(reminders.remind(), true);
-  assert.equal(cues(), 1);
+  assert.equal(cues(), 2);
 });
 
 it('uses the original ad deadline plus ten seconds and absorbs overlapping triggers', (t) => {
-  const { reminders, current, tick, cues } = setup(t);
+  const { reminders, current, tick, sounds, slides } = setup(t);
   reminders.update(open);
   const start = Date.now() - 3000;
   reminders.ad(start, 30);
@@ -325,17 +329,22 @@ it('uses the original ad deadline plus ten seconds and absorbs overlapping trigg
   assert.ok(current());
   tick(1);
   assert.equal(current(), null);
-  assert.equal(cues(), 0);
+  assert.deepEqual(sounds, ['voting']);
   reminders.remind();
   tick(100);
   const before = current();
+  const shown = slides();
   reminders.ad(Date.now(), 60);
   assert.equal(current(), before);
-  tick(69_999);
+  // No render (including a silent frame) may interrupt the playing cue or reset rotation.
+  assert.deepEqual(slides(), shown);
+  tick(4900);
+  assert.notEqual(current().slide.id, before.slide.id);
+  tick(65_099);
   assert.ok(current());
   tick(1);
   assert.equal(current(), null);
-  assert.equal(cues(), 1);
+  assert.deepEqual(sounds, ['voting', 'voting']);
 });
 
 it('drops hidden, busy and offline prompts and stops the timer and cue on closure', (t) => {
@@ -362,7 +371,7 @@ it('drops hidden, busy and offline prompts and stops the timer and cue on closur
 });
 
 it('only announces confirmed adjacent live events, discarding duplicates and reconnects', async (t) => {
-  const { reminders, current, tick, cues } = setup(t);
+  const { reminders, current, tick, sounds } = setup(t);
   let snapshot = { ...open, phase: 'ready', revision: 0 };
   const sync = createTournamentSync('', ({ snapshot, transition }) => {
     reminders.update(snapshot);
@@ -381,6 +390,7 @@ it('only announces confirmed adjacent live events, discarding duplicates and rec
   snapshot = open;
   await notify('open');
   assert.equal(current().kind, 'open');
+  assert.deepEqual(sounds, []);
   tick(8000);
   await notify('open');
   assert.equal(current(), null);
@@ -388,11 +398,19 @@ it('only announces confirmed adjacent live events, discarding duplicates and rec
   snapshot = { ...open, phase: 'closed', revision: 2 };
   await notify('close');
   assert.deepEqual(current(), { kind: 'close', round: 'Halbfinale', year: open.year });
+  assert.deepEqual(sounds, ['voting', 'closing']);
   tick(8000);
+  await notify('close');
+  assert.equal(current(), null);
+  sync.disconnect();
+  reminders.update(null);
+  await sync.resync();
+  await notify('close');
+  assert.equal(current(), null);
   sync.disconnect();
   snapshot = { ...open, revision: 4, currentRound: 2 };
   await sync.resync();
   await notify('open');
   assert.equal(current(), null);
-  assert.equal(cues(), 1);
+  assert.deepEqual(sounds, ['voting', 'closing']);
 });
