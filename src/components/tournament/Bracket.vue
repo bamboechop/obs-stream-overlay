@@ -166,9 +166,11 @@ function isWinner(match: TournamentMatch, side: typeof sides[number]) {
   font-size: 30px;
   font-weight: 700;
 }
+/* Reserve the outline width in every slot and clip the art at the inner edge. */
 .picture {
   height: 100%;
   aspect-ratio: 1;
+  overflow: hidden;
   border: 3px solid transparent;
   border-radius: 15%;
 }
@@ -176,7 +178,8 @@ function isWinner(match: TournamentMatch, side: typeof sides[number]) {
 .lost .votes { color: #c1c1c9; }
 .won { color: #ffd700; }
 .won .picture {
-  border-color: #ffd700;
+  outline: 3px solid #ffd700;
+  outline-offset: -3px;
   background: #ffd70016;
 }
 .final {

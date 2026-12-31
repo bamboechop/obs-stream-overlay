@@ -175,11 +175,11 @@ useEventListener(window, 'blur', up);
 .tournament {
   width: 1920px;
   height: 1260px;
-  font-size: 26px;
-  line-height: 36px;
   flex-shrink: 0;
 }
 main {
+  font-size: 26px;
+  line-height: 36px;
   background: #0e0e10;
   border-radius: 3px;
   color: white;

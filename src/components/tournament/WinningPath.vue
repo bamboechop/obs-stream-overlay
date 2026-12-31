@@ -75,8 +75,9 @@ const line = computed(() => `M0 45 H56 V${next.value?.first.fromMatchId === matc
   height: 54px;
 }
 .advanced {
+  overflow: hidden;
   border-radius: 10px;
-  box-shadow: 0 0 0 2px #ffd700;
+  outline: 2px solid #ffd700;
 }
 @media (prefers-reduced-motion: no-preference) {
   .moving path {
