@@ -34,7 +34,7 @@
       <div class="preview">
         <p>Vorschau · Twitch-Emote {{ year + 1 }}</p>
         <div class="message">
-          <b>pixelbrot</b> GG!
+          <b>bamboechop</b> GG!
           <Portrait
             v-for="i in 3"
             :key="i"
@@ -155,7 +155,7 @@ h2 {
   background: #222228;
   font-size: 26px;
 }
-.message b { color: #c9a1ff; }
+.message b { color: #aacc00; }
 .emote { width: 28px; height: 28px; }
 .floating {
   position: absolute;

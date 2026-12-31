@@ -66,7 +66,7 @@ it('renders only published scores and credits for the selected matchup', async (
     assert.doesNotMatch(await during({ progress: 1, won: true }), /Keks|Vorschau/);
     const debut = await during({ progress: 1, won: true, celebrating: true });
     assert.match(debut, /von Keks/);
-    assert.match(debut, /Vorschau · Twitch-Emote 2027/);
+    assert.match(debut, /Vorschau · Twitch-Emote 2027 bamboechop GG!/);
     const earlier = {
       ...open.matches[0],
       side: 'left',
