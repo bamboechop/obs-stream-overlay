@@ -24,7 +24,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.1.0",
     "axios": "^1.22.0",
-    "obs-websocket-js": "^5.0.8",
+    "obs-websocket-js": "^5.0.9",
     "pinia": "^4.1.1",
     "pinia-shared-state": "^2.1.0",
     "spin-wheel": "^5.0.2",
